@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
-import { curveProgress, fakeMint, fakeTxSig, spotPrice, LAUNCH_FEE_SOL, TOTAL_SUPPLY } from "@/lib/bonding";
+import { curveProgress, fakeMint, spotPrice, LAUNCH_FEE_SOL, TOTAL_SUPPLY } from "@/lib/bonding";
 import { SOL_USD } from "@/lib/format";
 import type { TokenDTO, UserDTO } from "@/lib/types";
 
@@ -153,7 +153,7 @@ export async function POST(req: NextRequest) {
       await tx.activityEvent.create({
         data: {
           kind: "LAUNCH",
-          title: `${symbol} launched on the Arena`,
+          title: `${symbol} launch simulated in the Arena`,
           meta: JSON.stringify({ symbol }),
           tokenId: created.id,
         },
@@ -171,7 +171,7 @@ export async function POST(req: NextRequest) {
       return created;
     });
 
-    return NextResponse.json({ token: toTokenDTO(token) }, { status: 201 });
+    return NextResponse.json({ token: toTokenDTO(token), settlement: "SIMULATED", chainTransaction: null }, { status: 201 });
   } catch (err) {
     console.error("token create error", err);
     return NextResponse.json({ error: "Failed to launch token" }, { status: 500 });
