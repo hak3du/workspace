@@ -50,6 +50,12 @@ bun run lint
 
 Review `package.json` before using its `build` or database scripts on Windows: the current scripts include Unix shell utilities, and `db:push` uses `--accept-data-loss`. Do **not** run data-loss-accepting database commands against a database containing data you need.
 
+## Production-readiness status
+
+The `production-hardening` branch introduces initial safety gates: production demo identity is rejected, TypeScript build errors are no longer ignored, AHE API-key creation no longer persists newly issued plaintext secrets, destructive data-loss acceptance was removed from the database push script, and CI now runs typecheck, lint, and a standalone production build.
+
+These changes are a hardening baseline, **not a production certification**. The app still needs real authentication, production database architecture and migrations, external key management, real Solana transaction execution, and end-to-end security testing. See [the engineering readiness register](docs/PRODUCTION_READINESS.md) for the remaining blockers.
+
 ## Production-readiness checklist
 
 - [ ] Replace demo/simulated wallet and identity paths with tested real authorization.
