@@ -69,18 +69,14 @@ export function curveProgress(state: CurveState): number {
   return Math.max(0, Math.min(100, p));
 }
 
-/** Simulated (deterministic-ish) Solana-style base58 signature. */
+/** Explicitly non-chain identifiers for the local simulation only. */
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 export function fakeTxSig(): string {
-  let s = "";
-  for (let i = 0; i < 64; i++) s += B58[Math.floor(Math.random() * B58.length)];
-  return s;
+  return `SIMULATED:${globalThis.crypto.randomUUID()}`;
 }
 
 export function fakeMint(): string {
-  let s = "";
-  for (let i = 0; i < 44; i++) s += B58[Math.floor(Math.random() * B58.length)];
-  return s;
+  return `SIMULATED:${globalThis.crypto.randomUUID()}`;
 }
 
 /** Simulated market maker: returns a small random trade to keep the board alive. */
