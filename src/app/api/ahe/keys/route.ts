@@ -8,14 +8,6 @@ import type { ApiKeyDTO } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-const ENVIRONMENTS = ["SANDBOX", "PRODUCTION"] as const;
-const PLANS = ["FREE", "PRO", "ENTERPRISE"] as const;
-const QUOTA_BY_PLAN: Record<(typeof PLANS)[number], number> = {
-  FREE: 1000,
-  PRO: 50000,
-  ENTERPRISE: 1000000,
-};
-
 type KeyRow = {
   id: string;
   label: string;
@@ -51,7 +43,7 @@ export async function GET() {
       where: { userId: user.id },
       orderBy: [{ revoked: "asc" }, { createdAt: "desc" }],
     });
-    return NextResponse.json({ keys: keys.map(toKeyDTO) });
+    return NextResponse.json({ keys: keys.map(toKeyDTO) }, { headers: { "Cache-Control": "no-store, private" } });
   } catch (err) {
     console.error("ahe/keys GET error", err);
     return NextResponse.json({ error: "Failed to load API keys" }, { status: 500 });
@@ -72,14 +64,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Label must be 2–40 characters" }, { status: 400 });
     }
 
-    const environment =
-      typeof body.environment === "string" && (ENVIRONMENTS as readonly string[]).includes(body.environment)
-        ? (body.environment as (typeof ENVIRONMENTS)[number])
-        : "SANDBOX";
-    const plan =
-      typeof body.plan === "string" && (PLANS as readonly string[]).includes(body.plan)
-        ? (body.plan as (typeof PLANS)[number])
-        : "FREE";
+    // No billing/entitlement service is connected. Do not let callers grant
+    // themselves production access or paid quotas by editing the request body.
+    if (body.environment !== undefined && body.environment !== "SANDBOX") {
+      return NextResponse.json(
+        { error: "Production API keys are disabled until production authentication and key custody are configured" },
+        { status: 403 }
+      );
+    }
+    if (body.plan !== undefined && body.plan !== "FREE") {
+      return NextResponse.json(
+        { error: "Paid API plans require verified billing entitlements; only FREE is available" },
+        { status: 403 }
+      );
+    }
+    const environment = "SANDBOX" as const;
+    const plan = "FREE" as const;
 
     const { fullKey, prefix, hash } = await generateApiKey(environment);
     const key = await db.apiKey.create({
@@ -92,11 +92,11 @@ export async function POST(req: NextRequest) {
         // remains for migration compatibility, but new secrets are never stored.
         environment,
         plan,
-        quota: QUOTA_BY_PLAN[plan],
+        quota: 1000,
       },
     });
 
-    return NextResponse.json({ key: toKeyDTO(key), fullKey }, { status: 201 });
+    return NextResponse.json({ key: toKeyDTO(key), fullKey }, { status: 201, headers: { "Cache-Control": "no-store, private", Pragma: "no-cache" } });
   } catch (err) {
     console.error("ahe/keys POST error", err);
     return NextResponse.json({ error: "Failed to create API key" }, { status: 500 });
