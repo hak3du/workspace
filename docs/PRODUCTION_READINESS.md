@@ -15,7 +15,7 @@ This register separates observed implementation facts from work that still needs
 | API-key secret handling | New AHE API keys are returned once and only their SHA-256 hash is persisted. | Source-level change; legacy plaintext values need migration and secure cleanup. |
 | Database safety | Removed `--accept-data-loss` from the generic `db:push` script. | Package script updated. |
 | Build portability | Standalone asset packaging moved to a Node script rather than shell-specific `cp`. | CI build pending. |
-| CI | Added frozen-lockfile install, Prisma generation, TypeScript, ESLint and production build. | Workflow run must complete successfully. |
+| Local quality gate | `bun run check` runs TypeScript, ESLint, unit tests and a production build. | Must be run locally; no hosted runner result is claimed. |
 
 ## Additional hardening in progress
 
@@ -26,7 +26,7 @@ This register separates observed implementation facts from work that still needs
 
 ## Validation note
 
-GitHub Actions creates workflow runs but the hosted job terminates before any runner step is recorded (`steps: []`, no runner ID). This is an infrastructure/runner-level failure, not a passing or failing TypeScript/test result. The Vercel status check is also still pending. A maintainer must restore usable CI execution and inspect the actual build output before merge.
+This assessment intentionally does not depend on Vercel or GitHub Actions. The repository now exposes a local `bun run check` gate, but this environment has not executed the application build or tests. A maintainer must run that command and inspect its output before merge.
 
 ## Release blockers
 
