@@ -163,11 +163,11 @@ export function PortfolioView() {
             </h3>
             <ul className="space-y-2.5 text-xs">
               <SecRow icon={<Fingerprint className="h-3.5 w-3.5 text-emerald-400" />} text="2FA enabled (simulated)" ok />
-              <SecRow icon={<BadgeCheck className="h-3.5 w-3.5 text-emerald-400" />} text="Wallet ownership verified at connect" ok />
+              <SecRow icon={<BadgeCheck className="h-3.5 w-3.5 text-emerald-400" />} text="Wallet ownership is not cryptographically verified" />
               <SecRow icon={<Ban className="h-3.5 w-3.5 text-emerald-400" />} text="No seed phrase / private key ever requested" ok />
               <SecRow icon={<ShieldCheck className="h-3.5 w-3.5 text-muted-foreground" />} text="Last change: limit set by you" />
             </ul>
-            <p className="mt-3 text-[10px] text-muted-foreground/70">Security events are derived from actual platform actions.</p>
+            <p className="mt-3 text-[10px] text-muted-foreground/70">Demo security panel only. No 2FA or wallet-ownership verification has been performed.</p>
           </div>
 
           {/* Upgrade card */}

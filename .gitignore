@@ -52,3 +52,11 @@ prompt
 server.log
 # Skills directory
 /skills/
+# Local SQLite development databases (never commit runtime data)
+db/*.db
+db/*.db-journal
+db/*.db-wal
+
+prisma/*.db
+prisma/*.db-journal
+prisma/*.db-wal

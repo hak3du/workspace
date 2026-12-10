@@ -36,15 +36,37 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Key not found or not yours" }, { status: 403 });
     }
 
+    if (key.used >= key.quota) {
+      return NextResponse.json({ error: "Quota exceeded for this key" }, { status: 429 });
+    }
+
     try {
       const result = await aheDecrypt(env as Record<string, string>);
-      await db.apiUsageEvent.create({
-        data: { keyId: key.id, endpoint: "/v1/decrypt", status: "OK", latencyMs: result.latencyMs },
+
+      // Atomically claim quota and record the successful request. This closes
+      // the read-then-increment race and rechecks revocation at commit time.
+      const quotaClaim = await db.$transaction(async (tx) => {
+        const claimed = await tx.apiKey.updateMany({
+          where: {
+            id: key.id,
+            userId: user.id,
+            revoked: false,
+            used: { lt: key.quota },
+          },
+          data: { used: { increment: 1 }, lastUsedAt: new Date() },
+        });
+        if (claimed.count !== 1) return false;
+
+        await tx.apiUsageEvent.create({
+          data: { keyId: key.id, endpoint: "/v1/decrypt", status: "OK", latencyMs: result.latencyMs },
+        });
+        return true;
       });
-      await db.apiKey.update({
-        where: { id: key.id },
-        data: { used: { increment: 1 }, lastUsedAt: new Date() },
-      });
+
+      if (!quotaClaim) {
+        return NextResponse.json({ error: "Quota exceeded or key revoked" }, { status: 429 });
+      }
+
       return NextResponse.json({ plaintext: result.plaintext, latencyMs: result.latencyMs });
     } catch (err) {
       if (err instanceof AheError) {

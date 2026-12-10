@@ -66,6 +66,8 @@ export async function GET() {
     const wallet = await db.wallet.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "desc" } });
 
     const dto: PortfolioDTO = {
+      simulation: true,
+      balanceSource: "SIMULATED",
       address: wallet?.address ?? null,
       provider: wallet?.provider ?? null,
       solBalance: BASE_SOL_BALANCE,

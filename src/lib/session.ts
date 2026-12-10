@@ -1,8 +1,19 @@
 import { db } from "@/lib/db";
 
-// Demo session user — in this build there is no full auth flow; every visitor
-// is attributed to the seeded "@nova" account. Auth and wallet remain separate.
+/**
+ * Development-only demo identity.
+ *
+ * This repository does not yet implement a real authentication provider.
+ * Never attribute production requests to a shared seeded account: doing so
+ * makes every visitor the same principal and breaks authorization boundaries.
+ */
 export async function getSessionUser() {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "Authentication is not configured. Demo identity is disabled in production."
+    );
+  }
+
   let user = await db.user.findUnique({ where: { handle: "@nova" } });
   if (!user) {
     user = await db.user.create({
@@ -20,7 +31,20 @@ export async function getSessionUser() {
   return user;
 }
 
-export async function ensureUserByHandle(handle: string, defaults: Partial<{ displayName: string; avatarEmoji: string; avatarColor: string }> = {}) {
+export async function ensureUserByHandle(
+  handle: string,
+  defaults: Partial<{
+    displayName: string;
+    avatarEmoji: string;
+    avatarColor: string;
+  }> = {}
+) {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "User provisioning is disabled until production authentication is configured."
+    );
+  }
+
   let user = await db.user.findUnique({ where: { handle } });
   if (!user) {
     user = await db.user.create({

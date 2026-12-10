@@ -64,8 +64,8 @@ export function CreateTokenDialog({
         imageUrl: imageUrl,
       });
       toast({
-        title: "Launch confirmed",
-        description: `${data.token.name} (${data.token.symbol}) is live on the bonding curve. Fee ${sol(LAUNCH_FEE_SOL)} settled.`,
+        title: "Launch simulated",
+        description: `${data.token.name} (${data.token.symbol}) was added to the local demo curve. No on-chain mint was created and no SOL fee was collected.`,
       });
       setName("");
       setSymbol("");
@@ -191,7 +191,7 @@ export function CreateTokenDialog({
 
           <div className="flex items-start gap-2 rounded-xl border border-violet-400/20 bg-violet-500/10 px-3 py-2.5 text-xs text-violet-200">
             <Rocket className="mt-0.5 size-3.5 shrink-0" />
-            <span>Launch fee: {sol(LAUNCH_FEE_SOL)} (simulated, itemized receipt in your wallet page).</span>
+            <span>Demo fee model: {sol(LAUNCH_FEE_SOL)} (display only; no SOL is charged or collected).</span>
           </div>
 
           <DialogFooter className="gap-2">

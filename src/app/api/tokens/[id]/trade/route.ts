@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
-import { botTrade, curveProgress, fakeTxSig, solOut, spotPrice, tokensOut, BOT_LABELS, TOTAL_SUPPLY } from "@/lib/bonding";
+import { botTrade, curveProgress, solOut, spotPrice, tokensOut, BOT_LABELS, TOTAL_SUPPLY } from "@/lib/bonding";
 import { SOL_USD } from "@/lib/format";
 import type { TokenDTO, TradeDTO, UserDTO } from "@/lib/types";
 
@@ -70,6 +70,13 @@ function solLabel(n: number): string {
 //   curve amounts (effectiveSol in / solGross out) so the constant-product
 //   invariant keeps holding.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { error: "Trading is disabled: this route updates simulated balances and reserves without a signed Solana transaction." },
+      { status: 503 }
+    );
+  }
+
   try {
     const { id } = await params;
     const user = await getSessionUser();
@@ -131,7 +138,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             priceAfter,
             traderLabel: "you",
             isBot: false,
-            txSig: fakeTxSig(),
+            txSig: "SIMULATED",
           },
         });
         tradeDTO = toTradeDTO(created);
@@ -178,7 +185,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             priceAfter,
             traderLabel: "you",
             isBot: false,
-            txSig: fakeTxSig(),
+            txSig: "SIMULATED",
           },
         });
         tradeDTO = toTradeDTO(created);
@@ -215,7 +222,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
               priceAfter: spotPrice(botAfter),
               traderLabel: label,
               isBot: true,
-              txSig: fakeTxSig(),
+              txSig: "SIMULATED",
             },
           });
           botDTO = toTradeDTO(botRow);
@@ -306,6 +313,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       holding: result.holding,
       feeSol: result.feeSol,
       botTrade: result.botTrade, // undefined when no bot trade happened
+      settlement: "SIMULATED",
+      chainTransaction: null,
     });
   } catch (err) {
     console.error("token trade error", err);

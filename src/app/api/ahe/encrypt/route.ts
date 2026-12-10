@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "plaintext must be 1–8000 characters" }, { status: 400 });
     }
 
-    // Resolve key: explicit keyId → explicit fullKey → first active key (docs quickstart).
+    // Resolve only an explicitly selected key. Never silently encrypt under an arbitrary account key.
     let key: Awaited<ReturnType<typeof db.apiKey.findFirst>> = null;
     if (typeof body.keyId === "string" && body.keyId) {
       key = await db.apiKey.findFirst({ where: { id: body.keyId, userId: user.id, revoked: false } });
@@ -31,8 +31,10 @@ export async function POST(req: NextRequest) {
       key = await db.apiKey.findFirst({ where: { keyHash: hashKey(body.fullKey), userId: user.id, revoked: false } });
       if (!key) return NextResponse.json({ error: "Key not found or not yours" }, { status: 403 });
     } else {
-      key = await db.apiKey.findFirst({ where: { userId: user.id, revoked: false }, orderBy: { createdAt: "asc" } });
-      if (!key) return NextResponse.json({ error: "No active API key — create one in Quantum Labs first" }, { status: 400 });
+      return NextResponse.json(
+        { error: "keyId or fullKey is required; implicit key selection is disabled" },
+        { status: 400 }
+      );
     }
 
     if (key.used >= key.quota) {
@@ -41,13 +43,30 @@ export async function POST(req: NextRequest) {
 
     const result = await aheEncrypt(key.id, plaintext);
 
-    await db.apiUsageEvent.create({
-      data: { keyId: key.id, endpoint: "/v1/encrypt", status: "OK", latencyMs: result.latencyMs },
+    // Claim quota and record usage atomically. The conditional update prevents
+    // concurrent requests from exceeding the key's quota or using a key that
+    // was revoked after the initial lookup.
+    const quotaClaim = await db.$transaction(async (tx) => {
+      const claimed = await tx.apiKey.updateMany({
+        where: {
+          id: key!.id,
+          userId: user.id,
+          revoked: false,
+          used: { lt: key!.quota },
+        },
+        data: { used: { increment: 1 }, lastUsedAt: new Date() },
+      });
+      if (claimed.count !== 1) return false;
+
+      await tx.apiUsageEvent.create({
+        data: { keyId: key!.id, endpoint: "/v1/encrypt", status: "OK", latencyMs: result.latencyMs },
+      });
+      return true;
     });
-    await db.apiKey.update({
-      where: { id: key.id },
-      data: { used: { increment: 1 }, lastUsedAt: new Date() },
-    });
+
+    if (!quotaClaim) {
+      return NextResponse.json({ error: "Quota exceeded or key revoked" }, { status: 429 });
+    }
 
     return NextResponse.json({
       envelope: result.envelope,

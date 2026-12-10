@@ -22,17 +22,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api, post, del } from "@/lib/api";
 import type { ApiKeyDTO } from "@/lib/types";
 import { timeAgo } from "@/lib/format";
 import { useToast } from "@/hooks/use-toast";
-
-const PLANS = [
-  { value: "FREE", label: "Free · 1,000 calls" },
-  { value: "PRO", label: "Pro · 50,000 calls" },
-  { value: "ENTERPRISE", label: "Enterprise · 1,000,000 calls" },
-] as const;
 
 export function ApiKeysCard() {
   const { toast } = useToast();
@@ -43,8 +36,6 @@ export function ApiKeysCard() {
   // create dialog state
   const [open, setOpen] = useState(false);
   const [label, setLabel] = useState("");
-  const [environment, setEnvironment] = useState<"SANDBOX" | "PRODUCTION">("SANDBOX");
-  const [plan, setPlan] = useState<"FREE" | "PRO" | "ENTERPRISE">("FREE");
   const [creating, setCreating] = useState(false);
   const [createdKey, setCreatedKey] = useState<ApiKeyDTO | null>(null);
   const [createdFullKey, setCreatedFullKey] = useState<string | null>(null);
@@ -74,7 +65,7 @@ export function ApiKeysCard() {
   async function createKey() {
     setCreating(true);
     try {
-      const data = await post<{ key: ApiKeyDTO; fullKey: string }>("/api/ahe/keys", { label, environment, plan });
+      const data = await post<{ key: ApiKeyDTO; fullKey: string }>("/api/ahe/keys", { label, environment: "SANDBOX", plan: "FREE" });
       setCreatedKey(data.key);
       setCreatedFullKey(data.fullKey);
       setLabel("");
@@ -117,8 +108,6 @@ export function ApiKeysCard() {
     setOpen(false);
     setCreatedKey(null);
     setCreatedFullKey(null);
-    setEnvironment("SANDBOX");
-    setPlan("FREE");
     void load();
   }
 
@@ -191,30 +180,17 @@ export function ApiKeysCard() {
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label>Environment</Label>
-                      <Select value={environment} onValueChange={(v) => setEnvironment(v as "SANDBOX" | "PRODUCTION")}>
-                        <SelectTrigger aria-label="Environment">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="SANDBOX">SANDBOX</SelectItem>
-                          <SelectItem value="PRODUCTION">PRODUCTION</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <div className="flex min-h-10 items-center rounded-md border border-white/10 bg-white/[0.03] px-3">
+                        <Badge variant="secondary">SANDBOX</Badge>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">Production keys remain disabled until production authentication and key custody are configured.</p>
                     </div>
                     <div className="space-y-1.5">
                       <Label>Plan</Label>
-                      <Select value={plan} onValueChange={(v) => setPlan(v as "FREE" | "PRO" | "ENTERPRISE")}>
-                        <SelectTrigger aria-label="Plan">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {PLANS.map((p) => (
-                            <SelectItem key={p.value} value={p.value}>
-                              {p.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <div className="flex min-h-10 items-center rounded-md border border-white/10 bg-white/[0.03] px-3">
+                        <Badge variant="secondary">FREE · 1,000 calls</Badge>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">Paid tiers require verified billing entitlements.</p>
                     </div>
                   </div>
                   <DialogFooter>
@@ -231,7 +207,7 @@ export function ApiKeysCard() {
           </Dialog>
         </div>
         <CardDescription>
-          Keys sign your AHE calls. Revoking a key stops decryption of new envelopes but keeps the audit trail.
+          Keys identify an AHE encryption namespace for your signed-in workspace. They do not authenticate external clients yet. Revoking a key stops decryption of new envelopes but keeps the audit trail.
         </CardDescription>
       </CardHeader>
       <CardContent>

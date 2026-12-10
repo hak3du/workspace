@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
-import { curveProgress, fakeMint, fakeTxSig, spotPrice, LAUNCH_FEE_SOL, TOTAL_SUPPLY } from "@/lib/bonding";
+import { curveProgress, fakeMint, spotPrice, LAUNCH_FEE_SOL, TOTAL_SUPPLY } from "@/lib/bonding";
 import { SOL_USD } from "@/lib/format";
 import type { TokenDTO, UserDTO } from "@/lib/types";
 
@@ -93,6 +93,13 @@ export async function GET(req: NextRequest) {
 
 // POST /api/tokens — launch a new token on the bonding curve.
 export async function POST(req: NextRequest) {
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { error: "Token launch is disabled: this route only simulates minting and fee settlement. No real Solana program is configured." },
+      { status: 503 }
+    );
+  }
+
   try {
     const user = await getSessionUser();
     const body = (await req.json().catch(() => null)) as
@@ -123,30 +130,30 @@ export async function POST(req: NextRequest) {
           symbol,
           description,
           imageUrl,
-          mint: fakeMint(),
+          mint: fakeMint(), // SIMULATED identifier; never a Solana mint address.
           creatorId: user.id,
         },
         include: { creator: true },
       });
 
-      // Itemized launch fee receipt (simulated settlement).
+      // Explicit simulation record: this is not a fee payment or chain settlement.
       await tx.feeRecord.create({
         data: {
           ref: `launch:${crypto.randomUUID()}`,
           tokenId: created.id,
           kind: "LAUNCH_FEE",
           quotedSol: LAUNCH_FEE_SOL,
-          settledSol: LAUNCH_FEE_SOL,
-          status: "CONFIRMED",
-          txSig: fakeTxSig(),
-          settledAt: new Date(),
+          settledSol: 0,
+          status: "SIMULATED",
+          txSig: "SIMULATED",
+          settledAt: null,
         },
       });
 
       await tx.activityEvent.create({
         data: {
           kind: "LAUNCH",
-          title: `${symbol} launched on the Arena`,
+          title: `${symbol} launch simulated in the Arena`,
           meta: JSON.stringify({ symbol }),
           tokenId: created.id,
         },
@@ -156,15 +163,15 @@ export async function POST(req: NextRequest) {
         data: {
           userId: user.id,
           kind: "LAUNCH",
-          title: "Launch confirmed",
-          body: `${name} (${symbol}) is live on the bonding curve. Fee 0.02 SOL settled.`,
+          title: "Launch simulated",
+          body: `${name} (${symbol}) was created in the local simulation. No on-chain mint was created and no SOL fee was collected.`,
         },
       });
 
       return created;
     });
 
-    return NextResponse.json({ token: toTokenDTO(token) }, { status: 201 });
+    return NextResponse.json({ token: toTokenDTO(token), settlement: "SIMULATED", chainTransaction: null }, { status: 201 });
   } catch (err) {
     console.error("token create error", err);
     return NextResponse.json({ error: "Failed to launch token" }, { status: 500 });

@@ -80,11 +80,11 @@ export function TradePanel({
       const body = side === "BUY" ? { side, solAmount: amt } : { side, percent };
       const d = await post<TradeResponse>(`/api/tokens/${token.id}/trade`, body);
       toast({
-        title: side === "BUY" ? "Buy filled" : "Sell filled",
+        title: side === "BUY" ? "Buy simulated" : "Sell simulated",
         description:
           side === "BUY"
             ? `Bought ${compact(d.trade.tokenAmount)} ${token.symbol} for ${sol(d.trade.solAmount)}.`
-            : `Sold ${compact(d.trade.tokenAmount)} ${token.symbol} for ${sol(d.trade.solAmount * 0.99)}.`,
+            : `Demo only: ${compact(d.trade.tokenAmount)} ${token.symbol} simulated for ${sol(d.trade.solAmount * 0.99)}. No SOL moved on-chain.`,
       });
       if (side === "BUY") setAmount("");
       onTraded();
