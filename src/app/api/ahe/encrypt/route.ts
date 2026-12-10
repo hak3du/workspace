@@ -41,13 +41,30 @@ export async function POST(req: NextRequest) {
 
     const result = await aheEncrypt(key.id, plaintext);
 
-    await db.apiUsageEvent.create({
-      data: { keyId: key.id, endpoint: "/v1/encrypt", status: "OK", latencyMs: result.latencyMs },
+    // Claim quota and record usage atomically. The conditional update prevents
+    // concurrent requests from exceeding the key's quota or using a key that
+    // was revoked after the initial lookup.
+    const quotaClaim = await db.$transaction(async (tx) => {
+      const claimed = await tx.apiKey.updateMany({
+        where: {
+          id: key!.id,
+          userId: user.id,
+          revoked: false,
+          used: { lt: key!.quota },
+        },
+        data: { used: { increment: 1 }, lastUsedAt: new Date() },
+      });
+      if (claimed.count !== 1) return false;
+
+      await tx.apiUsageEvent.create({
+        data: { keyId: key!.id, endpoint: "/v1/encrypt", status: "OK", latencyMs: result.latencyMs },
+      });
+      return true;
     });
-    await db.apiKey.update({
-      where: { id: key.id },
-      data: { used: { increment: 1 }, lastUsedAt: new Date() },
-    });
+
+    if (!quotaClaim) {
+      return NextResponse.json({ error: "Quota exceeded or key revoked" }, { status: 429 });
+    }
 
     return NextResponse.json({
       envelope: result.envelope,
