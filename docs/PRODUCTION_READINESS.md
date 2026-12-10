@@ -84,4 +84,4 @@ A release candidate can be considered for production review only when all of the
 
 ## Explicit limitations of this assessment
 
-This work is based on repository source inspection and branch changes. No Vercel deployment or hosted Actions workflow is part of this hardening pass. It does not prove that the application has been deployed, that runtime behavior works, that a database has been migrated, that a wallet transaction has settled, or that the system has passed an independent security audit. Those require access to the actual deployment, infrastructure, test wallets and runtime evidence.
+This work is based on repository source inspection and branch changes. No Vercel deployment or hosted Actions workflow is part of this hardening pass. No Vercel deployment or hosted Actions workflow is part of this hardening pass. It does not prove that the application has been deployed, that runtime behavior works, that a database has been migrated, that a wallet transaction has settled, or that the system has passed an independent security audit. Those require access to the actual deployment, infrastructure, test wallets and runtime evidence.
