@@ -17,23 +17,50 @@ export interface CurveState {
 
 /** Amount of tokens out for a given SOL input (BUY). */
 export function tokensOut(state: CurveState, solIn: number): number {
-  if (solIn <= 0) return 0;
+  if (
+    !Number.isFinite(solIn) ||
+    !Number.isFinite(state.virtualSol) ||
+    !Number.isFinite(state.virtualToken) ||
+    solIn <= 0 ||
+    state.virtualSol <= 0 ||
+    state.virtualToken <= 0
+  ) return 0;
+
   const newSol = state.virtualSol + solIn;
+  if (!Number.isFinite(newSol)) return 0;
   const newToken = K / newSol;
-  return state.virtualToken - newToken;
+  const amountOut = state.virtualToken - newToken;
+  return Number.isFinite(amountOut) && amountOut > 0 ? amountOut : 0;
 }
 
 /** Amount of SOL out for a given token input (SELL). */
 export function solOut(state: CurveState, tokenIn: number): number {
-  if (tokenIn <= 0) return 0;
+  if (
+    !Number.isFinite(tokenIn) ||
+    !Number.isFinite(state.virtualSol) ||
+    !Number.isFinite(state.virtualToken) ||
+    tokenIn <= 0 ||
+    state.virtualSol <= 0 ||
+    state.virtualToken <= 0
+  ) return 0;
+
   const newToken = state.virtualToken + tokenIn;
+  if (!Number.isFinite(newToken)) return 0;
   const newSol = K / newToken;
-  return state.virtualSol - newSol;
+  const amountOut = state.virtualSol - newSol;
+  return Number.isFinite(amountOut) && amountOut > 0 ? amountOut : 0;
 }
 
 /** Current spot price in SOL per token. */
 export function spotPrice(state: CurveState): number {
-  return state.virtualSol / state.virtualToken;
+  if (
+    !Number.isFinite(state.virtualSol) ||
+    !Number.isFinite(state.virtualToken) ||
+    state.virtualSol <= 0 ||
+    state.virtualToken <= 0
+  ) return 0;
+  const price = state.virtualSol / state.virtualToken;
+  return Number.isFinite(price) ? price : 0;
 }
 
 /** Bonding-curve progress toward migration, 0..100. */
