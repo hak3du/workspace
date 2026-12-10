@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   K,
   curveProgress,
+  fakeMint,
+  fakeTxSig,
   solOut,
   spotPrice,
   tokensOut,
@@ -51,5 +53,12 @@ describe("bonding curve arithmetic", () => {
     expect(curveProgress(initial)).toBe(0);
     expect(curveProgress({ virtualSol: 85, virtualToken: 1 })).toBe(100);
     expect(curveProgress({ virtualSol: 1000, virtualToken: 1 })).toBe(100);
+    expect(curveProgress({ virtualSol: Number.NaN, virtualToken: 1 })).toBe(0);
+    expect(curveProgress({ virtualSol: Number.POSITIVE_INFINITY, virtualToken: 1 })).toBe(0);
+  });
+
+  test("simulated mint and signature identifiers cannot be mistaken for chain data", () => {
+    expect(fakeMint()).toMatch(/^SIMULATED:/);
+    expect(fakeTxSig()).toMatch(/^SIMULATED:/);
   });
 });
