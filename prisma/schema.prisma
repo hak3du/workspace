@@ -236,7 +236,7 @@ model ApiKey {
   label       String
   prefix      String // public prefix, e.g. ahe_live_9f2k
   keyHash     String // sha256 of full secret
-  fullKeyOnce String? // returned exactly once at creation
+  fullKeyOnce String? // legacy compatibility only; new secrets are never stored here
   environment String   @default("SANDBOX") // SANDBOX | PRODUCTION
   plan        String   @default("FREE") // FREE | PRO | ENTERPRISE
   quota       Int      @default(1000)
