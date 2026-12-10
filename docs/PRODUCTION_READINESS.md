@@ -35,7 +35,7 @@ This assessment intentionally does not depend on Vercel or GitHub Actions. The r
 1. **Authentication and authorization**
    - Implement a real identity provider and server-side session validation.
    - Replace every use of the demo principal with the authenticated principal.
-   - Enforce ownership and role checks on every mutation and private read.
+   - Enforce ownership and role checks on every mutation and private read.\n   - Implement service-to-service API-key authentication, scopes and rotation; current AHE routes still require the application session, and a key ID is only a key selector.
    - Add CSRF/origin protections where cookie-authenticated mutations require them.
    - Add abuse controls: rate limits, request-size limits and audit events.
 
