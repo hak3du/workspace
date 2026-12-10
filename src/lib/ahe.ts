@@ -90,13 +90,26 @@ export async function aheDecrypt(envelope: Record<string, string>): Promise<Decr
   }
   let iv: Buffer, ct: Buffer, tag: Buffer;
   try {
-    iv = Buffer.from(envelope.iv, "base64url");
-    ct = Buffer.from(envelope.ct, "base64url");
-    tag = Buffer.from(envelope.tag, "base64url");
+    const decodeCanonicalBase64Url = (value: string): Buffer => {
+      if (!/^[A-Za-z0-9_-]*$/.test(value)) {
+        throw new Error("Invalid base64url alphabet");
+      }
+      const decoded = Buffer.from(value, "base64url");
+      if (decoded.toString("base64url") !== value) {
+        throw new Error("Non-canonical base64url encoding");
+      }
+      return decoded;
+    };
+
+    iv = decodeCanonicalBase64Url(envelope.iv);
+    ct = decodeCanonicalBase64Url(envelope.ct);
+    tag = decodeCanonicalBase64Url(envelope.tag);
   } catch {
-    throw new AheError("AHE_MALFORMED_ENVELOPE", "Envelope fields are not valid base64url");
+    throw new AheError("AHE_MALFORMED_ENVELOPE", "Envelope fields are not canonical base64url");
   }
   if (iv.length !== 12) throw new AheError("AHE_MALFORMED_ENVELOPE", "IV must be 12 bytes");
+  if (tag.length !== 16) throw new AheError("AHE_MALFORMED_ENVELOPE", "GCM authentication tag must be 16 bytes");
+  if (ct.length > 32_000) throw new AheError("AHE_MALFORMED_ENVELOPE", "Ciphertext exceeds the 32,000-byte limit");
   const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
   decipher.setAuthTag(tag);
   let pt: Buffer;
