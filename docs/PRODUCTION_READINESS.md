@@ -10,11 +10,11 @@ This register separates observed implementation facts from work that still needs
 
 | Area | Change | Verification |
 |---|---|---|
-| Build integrity | Next.js no longer ignores TypeScript build errors; React strict mode enabled. | CI build/typecheck pending. |
+| Build integrity | Next.js no longer ignores TypeScript build errors; React strict mode enabled. | Local build must pass before release. |
 | Identity safety | Shared `@nova` demo identity is rejected in production. | Source-level guard added; production auth remains unimplemented. |
 | API-key secret handling | New AHE API keys are returned once and only their SHA-256 hash is persisted. | Source-level change; legacy plaintext values need migration and secure cleanup. |
 | Database safety | Removed `--accept-data-loss` from the generic `db:push` script. | Package script updated. |
-| Build portability | Standalone asset packaging moved to a Node script rather than shell-specific `cp`. | CI build pending. |
+| Build portability | Standalone asset packaging moved to a Node script rather than shell-specific `cp`. | Source reviewed; local build required. |
 | Local quality gate | `bun run check` runs TypeScript, ESLint, unit tests and a production build. | Must be run locally; no hosted runner result is claimed. |
 
 ## Additional hardening in progress
@@ -22,7 +22,7 @@ This register separates observed implementation facts from work that still needs
 - AHE encrypt/decrypt usage increments now use conditional atomic updates inside database transactions, so concurrent requests cannot exceed a key quota and revocation is rechecked at commit time.
 - AHE envelope decoding now requires canonical base64url, a 12-byte IV, a 16-byte GCM tag and a bounded ciphertext size.
 - Bonding-curve quote functions reject non-finite and invalid reserve/input values.
-- Added regression tests for constant-product behavior, buy/sell quotes, invalid inputs and curve progress.
+- Added regression tests for constant-product behavior, buy/sell quotes, invalid inputs, curve progress and unmistakable simulation identifiers.\n- Added a database-aware `/api/health` readiness endpoint and baseline browser security headers.\n- AHE API key creation is restricted to the FREE sandbox tier until paid entitlements and production key custody are actually integrated; encryption requires an explicit key selection.
 
 ## Validation note
 
@@ -44,7 +44,7 @@ This assessment intentionally does not depend on Vercel or GitHub Actions. The r
    - Validate wallet ownership with signed challenges; never trust a client-supplied address.
    - Use real transaction construction, wallet signing, RPC submission and finalized confirmation.
    - Implement idempotency, replay protection, slippage limits, expiry, transaction reconciliation and failure/refund handling.
-   - Remove simulated mint/signature/bot activity from any live market or financial reporting path.
+   - Keep simulated mint/signature/bot activity out of live market or financial reporting paths; production launch and trade mutation routes currently fail closed with HTTP 503.
    - Obtain a security review of the transaction/program design before mainnet.
 
 3. **Production persistence**
@@ -56,7 +56,7 @@ This assessment intentionally does not depend on Vercel or GitHub Actions. The r
 4. **Cryptographic key management**
    - Move the AHE master secret out of the application database into a managed KMS/HSM or equivalent secret-management service.
    - Define key rotation, versioning, recovery, access policies and audit trails.
-   - Remove the legacy `fullKeyOnce` column after a migration that securely handles any existing stored plaintext values.
+   - Remove the legacy `fullKeyOnce` column after a migration that securely handles any existing stored plaintext values. New code leaves this legacy column null.
    - Review the AHE design and threat model. Current AHE v1 is HKDF-SHA256 plus AES-256-GCM; it is not post-quantum encryption and must not be marketed as such.
 
 ### P1 — Required for operational readiness
@@ -64,7 +64,7 @@ This assessment intentionally does not depend on Vercel or GitHub Actions. The r
 - Add unit and integration tests for API validation, ownership boundaries, quota concurrency, encryption/decryption, malformed envelopes, tampering, and revocation.
 - Add end-to-end tests for onboarding, session expiry, wallet connection, launch/trade failure states and recovery.
 - Add structured logs with request IDs and redaction of credentials, ciphertext/plaintext and wallet-sensitive data.
-- Add metrics, uptime/error monitoring, alerting, health/readiness probes and incident runbooks.
+- Add metrics, uptime/error monitoring, alerting, and incident runbooks (a database-aware readiness probe is now present).
 - Add dependency/security scanning, secret scanning and a documented patch cadence.
 - Verify deployment runtime, environment configuration, TLS, security headers, CORS, CSP and database connectivity.
 - Conduct load testing and database connection-pool testing against the actual hosting environment.
@@ -73,7 +73,7 @@ This assessment intentionally does not depend on Vercel or GitHub Actions. The r
 
 A release candidate can be considered for production review only when all of the following are attached to a release:
 
-- CI run with typecheck, lint, tests and production build all passing.
+- A recorded local `bun run check` result with typecheck, lint, tests and production build all passing.
 - Staging deployment URL and smoke-test evidence.
 - Migration plan plus successful backup/restore evidence.
 - Authentication and authorization test report.
@@ -84,4 +84,4 @@ A release candidate can be considered for production review only when all of the
 
 ## Explicit limitations of this assessment
 
-This work is based on repository source inspection and branch changes. It does not prove that the application has been deployed, that runtime behavior works, that a database has been migrated, that a wallet transaction has settled, or that the system has passed an independent security audit. Those require access to the actual deployment, infrastructure, test wallets and runtime evidence.
+This work is based on repository source inspection and branch changes. No Vercel deployment or hosted Actions workflow is part of this hardening pass. It does not prove that the application has been deployed, that runtime behavior works, that a database has been migrated, that a wallet transaction has settled, or that the system has passed an independent security audit. Those require access to the actual deployment, infrastructure, test wallets and runtime evidence.
