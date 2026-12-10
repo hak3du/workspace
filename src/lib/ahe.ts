@@ -19,6 +19,20 @@ const CONFIG_KEY = "ahe_master_secret_v1";
 
 /** Lazily provision the server master secret (never exposed via API). */
 async function masterSecret(): Promise<Buffer> {
+  // Production must receive key material from the deployment secret manager.
+  // Never generate or persist a production master key inside the application DB.
+  if (process.env.NODE_ENV === "production") {
+    const configured = process.env.AHE_MASTER_SECRET;
+    if (!configured) {
+      throw new Error("AHE_MASTER_SECRET must be provided by the production secret manager");
+    }
+    const decoded = Buffer.from(configured, "base64");
+    if (decoded.length < 32 || decoded.toString("base64").replace(/=+$/, "") !== configured.replace(/=+$/, "")) {
+      throw new Error("AHE_MASTER_SECRET must be canonical base64 encoding of at least 32 random bytes");
+    }
+    return decoded;
+  }
+
   const found = await db.config.findUnique({ where: { key: CONFIG_KEY } });
   if (found) return Buffer.from(found.value, "base64");
   const secret = crypto.randomBytes(48);
