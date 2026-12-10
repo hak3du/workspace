@@ -65,6 +65,7 @@ export function spotPrice(state: CurveState): number {
 
 /** Bonding-curve progress toward migration, 0..100. */
 export function curveProgress(state: CurveState): number {
+  if (!Number.isFinite(state.virtualSol) || state.virtualSol <= 0) return 0;
   const p = ((state.virtualSol - VIRTUAL_SOL_INIT) / (MIGRATION_SOL - VIRTUAL_SOL_INIT)) * 100;
   return Math.max(0, Math.min(100, p));
 }
