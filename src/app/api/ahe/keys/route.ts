@@ -1,6 +1,5 @@
 // Quantum Labs — AHE API keys: list + create.
-// keyHash and fullKeyOnce are NEVER returned in lists; the full secret is
-// returned exactly once at creation time (see POST).
+// The full secret is returned once at creation and is never persisted.
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
@@ -89,14 +88,14 @@ export async function POST(req: NextRequest) {
         label,
         prefix,
         keyHash: hash,
-        fullKeyOnce: fullKey, // stored for audit; never returned in lists
+        // fullKeyOnce is intentionally left null. The legacy nullable column
+        // remains for migration compatibility, but new secrets are never stored.
         environment,
         plan,
         quota: QUOTA_BY_PLAN[plan],
       },
     });
 
-    // fullKey is shown exactly once by the UI ("You won't see this again").
     return NextResponse.json({ key: toKeyDTO(key), fullKey }, { status: 201 });
   } catch (err) {
     console.error("ahe/keys POST error", err);
