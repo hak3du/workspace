@@ -221,7 +221,7 @@ model FeeRecord {
   kind       String   @default("LAUNCH_FEE") // LAUNCH_FEE | TRADE_FEE
   quotedSol  Float
   settledSol Float    @default(0)
-  status     String   @default("CONFIRMED") // QUOTED | SUBMITTED | CONFIRMED | REFUNDED
+  status     String   @default("QUOTED") // QUOTED | SUBMITTED | CONFIRMED | REFUNDED | SIMULATED
   txSig      String   @default("")
   createdAt  DateTime @default(now())
   settledAt  DateTime?
