@@ -17,6 +17,17 @@ This register separates observed implementation facts from work that still needs
 | Build portability | Standalone asset packaging moved to a Node script rather than shell-specific `cp`. | CI build pending. |
 | CI | Added frozen-lockfile install, Prisma generation, TypeScript, ESLint and production build. | Workflow run must complete successfully. |
 
+## Additional hardening in progress
+
+- AHE encrypt/decrypt usage increments now use conditional atomic updates inside database transactions, so concurrent requests cannot exceed a key quota and revocation is rechecked at commit time.
+- AHE envelope decoding now requires canonical base64url, a 12-byte IV, a 16-byte GCM tag and a bounded ciphertext size.
+- Bonding-curve quote functions reject non-finite and invalid reserve/input values.
+- Added regression tests for constant-product behavior, buy/sell quotes, invalid inputs and curve progress.
+
+## Validation note
+
+GitHub Actions creates workflow runs but the hosted job terminates before any runner step is recorded (`steps: []`, no runner ID). This is an infrastructure/runner-level failure, not a passing or failing TypeScript/test result. The Vercel status check is also still pending. A maintainer must restore usable CI execution and inspect the actual build output before merge.
+
 ## Release blockers
 
 ### P0 — Must be resolved before any public production use
