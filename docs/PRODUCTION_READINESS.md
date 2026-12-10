@@ -48,7 +48,7 @@ This assessment intentionally does not depend on Vercel or GitHub Actions. The r
    - Obtain a security review of the transaction/program design before mainnet.
 
 3. **Production persistence**
-   - Move from the current SQLite datasource to a managed production database selected for the deployment topology.
+   - Move from the current SQLite datasource to a managed production database selected for the deployment topology. The repository also currently contains a tracked `db/custom.db` development database; inspect its contents, remove it from the source tree, and purge/rotate any sensitive material found in its Git history before a public production release.
    - Design and check in reviewed migrations; do not use schema push as a production migration strategy.
    - Add indexes, constraints, transaction isolation/concurrency tests, backup/restore drills and retention policies.
    - Validate all monetary and token quantities using integer base units or a suitable exact-decimal representation rather than binary floating point.
