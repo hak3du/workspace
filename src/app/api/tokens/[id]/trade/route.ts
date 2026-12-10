@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
-import { botTrade, curveProgress, fakeTxSig, solOut, spotPrice, tokensOut, BOT_LABELS, TOTAL_SUPPLY } from "@/lib/bonding";
+import { botTrade, curveProgress, solOut, spotPrice, tokensOut, BOT_LABELS, TOTAL_SUPPLY } from "@/lib/bonding";
 import { SOL_USD } from "@/lib/format";
 import type { TokenDTO, TradeDTO, UserDTO } from "@/lib/types";
 
