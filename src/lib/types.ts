@@ -178,6 +178,8 @@ export interface HoldingDTO {
 }
 
 export interface PortfolioDTO {
+  simulation: boolean;
+  balanceSource: "SIMULATED" | "CHAIN";
   address: string | null;
   provider: string | null;
   solBalance: number;
