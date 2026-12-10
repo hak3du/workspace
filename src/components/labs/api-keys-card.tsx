@@ -207,7 +207,7 @@ export function ApiKeysCard() {
           </Dialog>
         </div>
         <CardDescription>
-          Keys sign your AHE calls. Revoking a key stops decryption of new envelopes but keeps the audit trail.
+          Keys identify an AHE encryption namespace for your signed-in workspace. They do not authenticate external clients yet. Revoking a key stops decryption of new envelopes but keeps the audit trail.
         </CardDescription>
       </CardHeader>
       <CardContent>
