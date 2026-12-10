@@ -71,7 +71,6 @@ export function curveProgress(state: CurveState): number {
 }
 
 /** Explicitly non-chain identifiers for the local simulation only. */
-const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 export function fakeTxSig(): string {
   return `SIMULATED:${globalThis.crypto.randomUUID()}`;
 }
