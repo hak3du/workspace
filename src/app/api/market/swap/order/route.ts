@@ -33,9 +33,9 @@ export async function GET(request: NextRequest) {
   const slippageBps = Number(request.nextUrl.searchParams.get("slippageBps") || "100");
 
   try {
-    new PublicKey(inputMint);
-    new PublicKey(outputMint);
-    new PublicKey(taker);
+    if (new PublicKey(inputMint).toBase58() !== inputMint ||
+        new PublicKey(outputMint).toBase58() !== outputMint ||
+        new PublicKey(taker).toBase58() !== taker) throw new Error("Non-canonical public key");
   } catch {
     return NextResponse.json({ error: "Invalid input mint, output mint, or wallet address." }, { status: 400 });
   }
@@ -100,6 +100,28 @@ export async function GET(request: NextRequest) {
     if (referralAccount && (payload.referralAccount !== referralAccount || Number(payload.feeBps) < referralFee)) {
       return NextResponse.json({ error: "Jupiter did not confirm the configured referral account for this order. No transaction was returned for signing.", source: "Jupiter" }, { status: 502, headers: { "Cache-Control": "no-store" } });
     }
+    try {
+      await db.jupiterSwapOrder.create({
+        data: {
+          requestId: payload.requestId,
+          userId: session.user.id,
+          walletAddress: taker,
+          inputMint,
+          outputMint,
+          inputAmount: amount,
+          quotedOutputAmount: payload.outAmount,
+          feeMint: typeof payload.feeMint === "string" ? payload.feeMint : null,
+          feeBps: Number.isInteger(Number(payload.feeBps)) ? Number(payload.feeBps) : null,
+          referralAccount: referralAccount || null,
+          referralFeeBps: referralAccount ? referralFee : null,
+          status: "ORDERED",
+        },
+      });
+    } catch (cause) {
+      console.error("Could not persist Jupiter order before signing", cause);
+      return NextResponse.json({ error: "The order could not be safely registered to this account. No transaction was returned for signing.", source: "Jupiter" }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
+
     return NextResponse.json({
       ...payload,
       source: "Jupiter",
