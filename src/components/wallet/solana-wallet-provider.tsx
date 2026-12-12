@@ -43,7 +43,7 @@ createAppKit({
 });
 
 export function SolanaWalletProvider({ children }: { children: ReactNode }) {
-  const endpoint = useMemo(() => clusterApiUrl(cluster), []);
+  const endpoint = useMemo(() => process.env.NEXT_PUBLIC_SOLANA_RPC_URL || clusterApiUrl(cluster), []);
 
   return <ConnectionProvider endpoint={endpoint}>{children}</ConnectionProvider>;
 }
