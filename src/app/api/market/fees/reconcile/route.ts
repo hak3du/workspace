@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { authOptions } from "@/lib/auth-options";
 import { db } from "@/lib/db";
+import { extractPumpFeeTransfers } from "@/lib/marketplace/pump-fee-evidence";
 
 export const dynamic = "force-dynamic";
 
@@ -90,21 +91,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Transaction does not reference a configured, verified Pump fee program." }, { status: 422 });
     }
 
-    const creatorIndex = addresses.indexOf(creatorWallet.toBase58());
-    const platformIndex = addresses.indexOf(platformWallet.toBase58());
-    if (creatorIndex < 0 || platformIndex < 0) {
-      return NextResponse.json({ error: "Transaction must include both the attested creator and configured platform destination." }, { status: 422 });
+    const evidence = extractPumpFeeTransfers(
+      tx.transaction.message.instructions.map((instruction) => ({
+        programId: instruction.programId.toBase58(),
+      })),
+      tx.meta.innerInstructions ?? [],
+      supportedPrograms,
+      creatorWallet.toBase58(),
+      platformWallet.toBase58(),
+    );
+    if (!evidence) {
+      return NextResponse.json({
+        error: "Finalized transaction does not contain explicit creator and platform System Program transfers nested under a configured Pump instruction.",
+      }, { status: 422 });
     }
-
-    const pre = tx.meta.preBalances;
-    const post = tx.meta.postBalances;
-    const creatorDelta = post[creatorIndex] - pre[creatorIndex];
-    const platformDelta = post[platformIndex] - pre[platformIndex];
-    const total = creatorDelta + platformDelta;
-    if (![creatorDelta, platformDelta, total].every(Number.isSafeInteger) ||
-        creatorDelta <= 0 || platformDelta <= 0 || total <= 0) {
-      return NextResponse.json({ error: "Transaction does not show positive, safely measurable SOL balance deltas for both destinations." }, { status: 422 });
-    }
+    const creatorLamports = evidence.creatorLamports;
+    const platformLamports = evidence.platformLamports;
+    const totalLamports = creatorLamports + platformLamports;
 
     const settlement = await db.creatorFeeSettlement.create({
       data: {
@@ -112,9 +115,9 @@ export async function POST(request: NextRequest) {
         tokenMint: body.mint,
         creatorWallet: creatorWallet.toBase58(),
         platformWallet: platformWallet.toBase58(),
-        totalObservedLamports: BigInt(total),
-        creatorLamports: BigInt(creatorDelta),
-        platformLamports: BigInt(platformDelta),
+        totalObservedLamports: totalLamports,
+        creatorLamports,
+        platformLamports,
         status: "OBSERVED",
         slot: BigInt(tx.slot),
         blockTime: tx.blockTime ? new Date(tx.blockTime * 1000) : null,
@@ -124,7 +127,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       observed: true,
       settlement,
-      note: "Amounts are observed net wallet balance increases in a finalized transaction. This is evidence for manual reconciliation, not proof by itself that every lamport originated from Pump creator fees, and it does not initiate settlement.",
+      note: "Amounts are explicit parsed System Program transfers nested under configured Pump instructions in a finalized transaction. This records evidence only; it does not initiate settlement or prove the program configuration is economically correct.",
     }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "Could not reconcile payout evidence. Check database migration, RPC response, and operator configuration." }, { status: 503 });
