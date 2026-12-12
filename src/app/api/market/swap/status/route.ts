@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
 import { Connection } from "@solana/web3.js";
 import { db } from "@/lib/db";
+import { marketProxyRateLimit } from "@/lib/server/market-proxy-rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,8 @@ export async function GET(request: NextRequest) {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Sign in to check swap status." }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
+  const rate = marketProxyRateLimit(request, "jupiter-status", 30);
+  if (!rate.allowed) return NextResponse.json({ error: "Too many status checks. Wait briefly and retry." }, { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds), "Cache-Control": "no-store" } });
   const requestId = request.nextUrl.searchParams.get("requestId") || "";
   if (requestId.length < 8 || requestId.length > 256 || !/^[\x20-\x7E]+$/.test(requestId)) {
     return NextResponse.json({ error: "A valid Jupiter request ID is required." }, { status: 400, headers: { "Cache-Control": "no-store" } });
