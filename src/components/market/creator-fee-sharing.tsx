@@ -37,6 +37,7 @@ export function CreatorFeeSharing({ mint, creatorWallet }: { mint: string; creat
     try { return new PublicKey(mint); } catch { return null; }
   }, [mint]);
   const isCreator = Boolean(wallet && wallet.toBase58() === creatorWallet && isConnected && walletProvider);
+  const platformWallet = process.env.NEXT_PUBLIC_AHE_PLATFORM_FEE_WALLET || "";
 
   useEffect(() => {
     let active = true;
@@ -67,6 +68,7 @@ export function CreatorFeeSharing({ mint, creatorWallet }: { mint: string; creat
 
   async function submit(action: "configure" | "distribute") {
     if (!wallet || !mintKey || !walletProvider || busy) return;
+    if (walletProvider.publicKey && !walletProvider.publicKey.equals(wallet)) throw new Error("The connected wallet provider does not match the active creator account.");
     setBusy(true);
     setError("");
     setMessage("");
@@ -152,7 +154,7 @@ export function CreatorFeeSharing({ mint, creatorWallet }: { mint: string; creat
           </Button>
           {open && (
             <div className="space-y-3 rounded-lg border border-white/10 bg-black/20 p-3">
-              <p className="text-xs text-amber-200">This is a one-time on-chain configuration. After submission, Pump revokes the admin and the recipient split cannot be edited. The wallet will show the transaction for approval.</p>
+              <p className="text-xs text-amber-200">Configure before trading where possible. This is a one-time on-chain configuration: Pump revokes the admin after the final split is set, so recipients cannot be edited later. The wallet will show the transaction for approval.</p>
               {rows.map((row, index) => (
                 <div key={index} className="grid grid-cols-[minmax(0,1fr)_88px_auto] gap-2">
                   <Input aria-label={`Shareholder ${index + 1} address`} value={row.address} onChange={(event) => updateRow(index, { address: event.target.value })} placeholder="Solana recipient address" />
@@ -161,7 +163,15 @@ export function CreatorFeeSharing({ mint, creatorWallet }: { mint: string; creat
                 </div>
               ))}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Button type="button" size="sm" variant="outline" disabled={rows.length >= 10} onClick={() => setRows((current) => [...current, { address: "", shareBps: "" }])}>Add recipient</Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="outline" disabled={rows.length >= 10} onClick={() => setRows((current) => [...current, { address: "", shareBps: "" }])}>Add recipient</Button>
+                  {platformWallet && <Button type="button" size="sm" variant="outline" disabled={rows.length >= 10 || rows.some((row) => row.address === platformWallet)} onClick={() => setRows((current) => {
+                    const next = [...current];
+                    const creatorIndex = next.findIndex((row) => row.address === creatorWallet);
+                    if (creatorIndex >= 0) next[creatorIndex] = { ...next[creatorIndex], shareBps: "9500" };
+                    return [...next, { address: platformWallet, shareBps: "500" }];
+                  })}>Add platform share · 5%</Button>}
+                </div>
                 <span className="text-xs text-muted-foreground">Total: {rows.reduce((sum, row) => sum + (Number(row.shareBps) || 0), 0)} / 10,000 BPS</span>
               </div>
               <Button type="button" className="w-full" disabled={busy} onClick={() => void submit("configure")}>{busy ? "Waiting for wallet…" : "Review & configure on-chain split"}</Button>
