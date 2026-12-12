@@ -16,7 +16,7 @@ function validSignature(value: string) {
 }
 
 /**
- * Records confirmed payout evidence only. It never initiates transfers and
+ * Records finalized transaction evidence only. It never initiates transfers and
  * never guesses a creator/platform fee split. A configured Pump program and an
  * anchored creator attestation are required, and all amounts are exact lamports.
  */
