@@ -53,3 +53,16 @@ export function getMarketplaceReadiness() {
     },
   };
 }
+
+
+/**
+ * Jupiter Swap V2 is a separate integration from Pump SDK-specific trading.
+ * It is enabled only by explicit mainnet deployment and operator verification flags.
+ */
+export function isJupiterSwapReady(): boolean {
+  return process.env.AHE_MARKET_MODE === "mainnet" &&
+    process.env.NEXT_PUBLIC_SOLANA_CLUSTER === "mainnet-beta" &&
+    process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING === "true" &&
+    process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED === "true" &&
+    Boolean(process.env.SOLANA_RPC_URL);
+}
