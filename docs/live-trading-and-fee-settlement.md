@@ -4,7 +4,7 @@
 
 The live swap panel uses Jupiter Swap V2 `/order` and `/execute` on mainnet. The user connects through Reown AppKit, verifies wallet ownership with the application's expiring single-use Ed25519 challenge, receives a live order, reviews it, and signs the transaction in the connected wallet. The server persists each order before returning a transaction to the browser. Execution is bound to that stored request ID, account, and wallet, and a conditional status transition prevents duplicate submissions. The authenticated status endpoint exposes the order lifecycle and transaction signature to its owner. The server accepts execution only when:
 
-- Mainnet mode, the mainnet-beta cluster, the two explicit trading verification flags, and a server-side Solana RPC are configured.
+- Mainnet mode, the mainnet-beta cluster, the two explicit trading verification flags, a Jupiter API key, and matching HTTPS browser/server Solana RPC endpoints are configured.
 - The user has an authenticated session.
 - The taker address is linked to that user and verified.
 - The transaction is valid base64, deserializes as a versioned transaction, and includes a non-zero signature from the verified taker in the fee-payer slot.
