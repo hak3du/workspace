@@ -525,7 +525,7 @@ export function TradeDiscoverView() {
               </section>
             )}
           </div>
-          {marketToken && token && (
+          {marketToken && (
             <div className="border-t border-white/10 p-3 sm:p-5">
               <LiveSwapPanel mint={marketToken.mint} symbol={marketToken.symbol || "TOKEN"} network={marketToken.network} />
             </div>
