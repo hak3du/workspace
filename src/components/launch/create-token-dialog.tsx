@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useAppKitAccount, useAppKitProvider } from "@reown/appkit/react";
+import { useAppKit, useAppKitAccount, useAppKitProvider } from "@reown/appkit/react";
 import { Connection, Keypair, PublicKey, TransactionMessage, VersionedTransaction, clusterApiUrl, type Cluster } from "@solana/web3.js";
 import { PUMP_SDK, OnlinePumpSdk } from "@pump-fun/pump-sdk";
 import { Check, ImagePlus, Loader2, Rocket, ExternalLink } from "lucide-react";
@@ -28,6 +28,7 @@ export function CreateTokenDialog({
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
+  const { open: openWalletModal } = useAppKit();
   const { address, isConnected } = useAppKitAccount();
   const { walletProvider } = useAppKitProvider<ReownSolanaProvider>("solana");
   const [name, setName] = useState("");
@@ -195,6 +196,7 @@ export function CreateTokenDialog({
               <strong>{cluster}</strong>
               <span className="ml-2 text-muted-foreground">· Wallet: </span>
               <strong>{isConnected && address ? `${address.slice(0, 5)}…${address.slice(-5)}` : "Not connected"}</strong>
+              {!isConnected && <Button type="button" size="sm" variant="outline" className="ml-3 h-7" onClick={() => void openWalletModal()}>Connect wallet</Button>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="pump-token-name">Name</Label>
