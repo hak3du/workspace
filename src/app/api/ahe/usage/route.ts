@@ -2,7 +2,7 @@
 // Totals over all events; latest 40 events; per-key quota burn-down.
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSessionUser } from "@/lib/session";
+import { AuthenticationRequiredError, getSessionUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +49,9 @@ export async function GET() {
       perKey: keys.map((k) => ({ keyId: k.id, label: k.label, used: k.used, quota: k.quota })),
     });
   } catch (err) {
+    if (err instanceof AuthenticationRequiredError) {
+      return NextResponse.json({ error: err.message, code: "AUTHENTICATION_REQUIRED" }, { status: 401 });
+    }
     console.error("ahe/usage error", err);
     return NextResponse.json({ error: "Failed to load usage" }, { status: 500 });
   }
