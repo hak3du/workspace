@@ -3,7 +3,7 @@
 // returned exactly once at creation time (see POST).
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSessionUser } from "@/lib/session";
+import { AuthenticationRequiredError, getSessionUser } from "@/lib/session";
 import { generateApiKey } from "@/lib/ahe";
 import type { ApiKeyDTO } from "@/lib/types";
 
@@ -54,6 +54,9 @@ export async function GET() {
     });
     return NextResponse.json({ keys: keys.map(toKeyDTO) });
   } catch (err) {
+    if (err instanceof AuthenticationRequiredError) {
+      return NextResponse.json({ error: err.message, code: "AUTHENTICATION_REQUIRED" }, { status: 401 });
+    }
     console.error("ahe/keys GET error", err);
     return NextResponse.json({ error: "Failed to load API keys" }, { status: 500 });
   }
