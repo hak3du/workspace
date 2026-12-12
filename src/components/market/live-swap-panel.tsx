@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 
 
 const WSOL_MINT = "So11111111111111111111111111111111111111112";
-const ENABLED = process.env.AHE_MARKET_MODE === "mainnet" && process.env.NEXT_PUBLIC_SOLANA_CLUSTER === "mainnet-beta" && process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING === "true" && process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED === "true";
+const ENABLED = process.env.NEXT_PUBLIC_AHE_MARKET_MODE === "mainnet" && process.env.NEXT_PUBLIC_SOLANA_CLUSTER === "mainnet-beta" && process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING === "true" && process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED === "true";
 type ReownSolanaProvider = { publicKey?: PublicKey; signTransaction(transaction: VersionedTransaction): Promise<VersionedTransaction>; signMessage(message: Uint8Array): Promise<Uint8Array | { signature: Uint8Array }> };
 const SLIPPAGE_BPS = 100;
 
@@ -172,10 +172,10 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
   }, [amount, connected, walletVerified, decimals, mint, network, parsedMint, publicKey, rawAmount, side, quoteRefreshNonce]);
 
   useEffect(() => {
-    if (!order || !connected || pending) return;
+    if (!order || !connected || !walletVerified || pending) return;
     const timer = setTimeout(() => setQuoteRefreshNonce((value) => value + 1), 12_000);
     return () => clearTimeout(timer);
-  }, [order, connected, pending]);
+  }, [order, connected, walletVerified, pending]);
 
   async function verifyWallet() {
     if (!publicKey || !walletProvider || walletVerifyBusy) return;
@@ -278,7 +278,14 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
     return <div className="rounded-xl border border-white/10 bg-white/[0.02] p-5 text-center">
       <Wallet className="mx-auto mb-3 size-6 text-violet-300" />
       <p className="mb-3 text-sm text-muted-foreground">Connect your Solana wallet to request a live swap quote.</p>
-      <WalletMultiButton className="!h-11 !w-full !justify-center !rounded-lg" />
+      <Button className="w-full" onClick={() => void openWalletModal()}>Connect wallet</Button>
+    </div>;
+  }
+  if (!walletVerified) {
+    return <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-5 text-center">
+      <Wallet className="mx-auto mb-3 size-6 text-violet-300" />
+      <p className="mb-3 text-sm text-muted-foreground">Verify ownership of {publicKey?.toBase58().slice(0, 6)}…{publicKey?.toBase58().slice(-5)} with a free signed message. No transaction or SOL fee is involved.</p>
+      <Button className="w-full" onClick={() => void verifyWallet()} disabled={walletVerifyBusy}>{walletVerifyBusy ? "Verifying wallet…" : "Verify wallet ownership"}</Button>
     </div>;
   }
 
