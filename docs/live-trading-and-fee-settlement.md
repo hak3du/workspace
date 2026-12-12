@@ -27,7 +27,7 @@ Jupiter retains 20% of the integrator referral fee. The referral account and per
 
 ## Pump.fun creator fee sharing
 
-Verified launch cards expose a creator-only fee-sharing control. The connected creator can provide 1–10 shareholder addresses and basis-point allocations. The application validates canonical Solana addresses, rejects duplicates, and requires the shares to total exactly 10,000 BPS.
+Verified launch cards expose a creator-only fee-sharing control. The connected creator can provide 1–10 shareholder addresses and basis-point allocations. If configured, a selectable 5% AHE platform recipient is prefilled from `NEXT_PUBLIC_AHE_PLATFORM_FEE_WALLET`; the creator must explicitly add it and approve the final split. The application validates canonical Solana addresses, rejects duplicates, and requires the shares to total exactly 10,000 BPS.
 
 For a non-graduated, SOL-quoted Pump coin, the UI builds the Pump Fees `create_fee_sharing_config` and `update_fee_shares_v2` instructions into one wallet-approved transaction. The first step migrates the creator vault to the sharing-config PDA; the second sets the final shareholder list. Pump revokes the admin after this final configuration, so the split is irreversible. The UI explicitly warns the creator before wallet approval.
 
