@@ -16,6 +16,7 @@ const SLIPPAGE_BPS = 100;
 
 type Order = {
   transaction: string;
+  feeDisclosure?: { kind: string; referralFeeBps: number; referralAccount: string; feeMint: string | null; feeBps: number | null } | null;
   requestId: string;
   inAmount: string;
   outAmount: string;
@@ -71,6 +72,8 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
   const [lastSignature, setLastSignature] = useState("");
   const [walletVerified, setWalletVerified] = useState(false);
   const [walletVerifyBusy, setWalletVerifyBusy] = useState(false);
+
+  useEffect(() => { setWalletVerified(false); }, [address]);
 
   const parsedMint = useMemo(() => {
     try { return new PublicKey(mint); } catch { return null; }
@@ -179,6 +182,7 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
 
   async function verifyWallet() {
     if (!publicKey || !walletProvider || walletVerifyBusy) return;
+    if (walletProvider.publicKey && !walletProvider.publicKey.equals(publicKey)) { setError("The connected wallet provider address does not match the active Reown account."); return; }
     setWalletVerifyBusy(true);
     setError("");
     try {
@@ -203,6 +207,7 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
   async function execute() {
     if (!ENABLED) throw new Error("Real swaps are disabled. Enable NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING in the Production environment.");
     if (!connected || !publicKey || !signTransaction) throw new Error("Connect a wallet that supports transaction signing.");
+    if (walletProvider?.publicKey && !walletProvider.publicKey.equals(publicKey)) throw new Error("The wallet provider account changed. Reconnect and verify the active wallet.");
     if (!walletVerified) throw new Error("Verify wallet ownership with a free signed message before trading.");
     if (!parsedMint || !order?.transaction || !order.requestId) throw new Error("No valid live order is available. Wait for a fresh quote.");
     if (network !== "mainnet-beta") throw new Error("Real swaps are blocked unless the app is configured for mainnet-beta.");
@@ -271,7 +276,7 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
 
   if (!ENABLED) {
     return <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 text-sm text-amber-100">
-      Real swaps are disabled for this deployment. Configure <code>NEXT_PUBLIC_SOLANA_CLUSTER=mainnet-beta</code> and ensure <code>NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING</code> is not set to <code>false</code>.
+      Real swaps are disabled. The operator must explicitly enable mainnet mode, configure a mainnet RPC, and complete the trading verification gates.
     </div>;
   }
   if (!connected) {
@@ -323,6 +328,7 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
         <div className="flex items-center justify-between gap-3 text-sm"><span className="text-muted-foreground">Estimated receive</span><span className="font-semibold tabular-nums">{outputEstimate} {side === "BUY" ? symbol : "SOL"}</span></div>
         <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground"><span>Minimum receive</span><span className="font-medium">{order ? formatRaw(order.otherAmountThreshold, outputDecimals, outputDecimals > 6 ? 9 : 6) + " " + (side === "BUY" ? symbol : "SOL") : "—"}</span></div>
         <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground"><span>Price impact</span><span>{impactText}</span></div>
+        {order?.feeDisclosure && <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground"><span>Quantum Launchpad referral fee</span><span>{(order.feeDisclosure.referralFeeBps / 100).toFixed(2)}% · {order.feeDisclosure.feeMint || "fee mint pending"}</span></div>}
         <div className="mt-2 flex items-center gap-1 text-[11px] text-muted-foreground"><ArrowDownUp className="size-3" /> Route and final minimum output are set by the live quote.</div>
       </div>
       {quoteLoading && <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Refreshing live order…</p>}
