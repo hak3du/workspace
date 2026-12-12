@@ -65,10 +65,11 @@ export async function POST(request: NextRequest) {
   // JupiterZ/RFQ transactions may include a market-maker signature that is
   // added during /execute. Require the verified user wallet itself to have
   // signed, while allowing other protocol-managed signer slots to remain zero.
-  const userSignerIndex = signerAddresses.findIndex((address, index) =>
-    transaction.signatures[index]?.some((byte) => byte !== 0),
-  );
-  const signedUserAddress = userSignerIndex >= 0 ? signerAddresses[userSignerIndex] : "";
+  // The taker is the fee payer (first required signer) in the Jupiter order.
+  // JupiterZ may leave a later market-maker signature slot for /execute.
+  const signedUserAddress = transaction.signatures[0]?.some((byte) => byte !== 0)
+    ? signerAddresses[0]
+    : "";
   const ownedSigner = signedUserAddress ? await db.wallet.findFirst({
     where: { userId: session.user.id, verified: true, address: signedUserAddress, provider: { in: ["Phantom", "Solflare", "Reown"] } },
     select: { address: true },
