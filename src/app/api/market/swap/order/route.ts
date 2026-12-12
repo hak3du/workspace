@@ -93,9 +93,13 @@ export async function GET(request: NextRequest) {
         typeof payload.message === "string" ? payload.message : "Jupiter could not find a viable swap route.";
       return NextResponse.json({ error: message, source: "Jupiter" }, { status: upstream.status === 429 ? 429 : 502, headers: { "Cache-Control": "no-store" } });
     }
-    if (typeof payload.transaction !== "string" || payload.transaction.length < 80 || typeof payload.requestId !== "string" ||
-        typeof payload.inAmount !== "string" || typeof payload.outAmount !== "string") {
-      return NextResponse.json({ error: "Jupiter returned an incomplete order. No transaction was created.", source: "Jupiter" }, { status: 502 });
+    if (typeof payload.transaction !== "string" || payload.transaction.length < 80 || payload.transaction.length > 200_000 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(payload.transaction) ||
+        typeof payload.requestId !== "string" || payload.requestId.length < 8 || payload.requestId.length > 256 ||
+        !/^[\x20-\x7E]+$/.test(payload.requestId) ||
+        typeof payload.inAmount !== "string" || !/^[1-9][0-9]{0,39}$/.test(payload.inAmount) ||
+        typeof payload.outAmount !== "string" || !/^[1-9][0-9]{0,39}$/.test(payload.outAmount)) {
+      return NextResponse.json({ error: "Jupiter returned an incomplete or invalid order. No transaction was created.", source: "Jupiter" }, { status: 502 });
     }
     if (referralAccount && (payload.referralAccount !== referralAccount || Number(payload.feeBps) < referralFee)) {
       return NextResponse.json({ error: "Jupiter did not confirm the configured referral account for this order. No transaction was returned for signing.", source: "Jupiter" }, { status: 502, headers: { "Cache-Control": "no-store" } });
