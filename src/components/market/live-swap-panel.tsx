@@ -246,10 +246,10 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ signedTransaction, requestId: order.requestId }),
       });
-      const result = await response.json() as { status?: string; signature?: string; error?: string; errorCode?: string; executionUnknown?: boolean };
+      const result = await response.json() as { status?: string; orderStatus?: string; signature?: string; error?: string; errorCode?: string; executionUnknown?: boolean };
       if (!response.ok) {
         if (result.signature) setLastSignature(result.signature);
-        if (result.executionUnknown) {
+        if (result.executionUnknown || result.orderStatus === "UNKNOWN") {
           setExecutionUnknown(true);
           throw new Error("Jupiter execution timed out and the outcome is unknown. Check your wallet activity and transaction history before attempting another swap.");
         }
@@ -257,6 +257,11 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
       }
       if (result.signature) setLastSignature(result.signature);
       if (result.status !== "Success" || !result.signature) {
+        if (result.orderStatus === "UNKNOWN") setExecutionUnknown(true);
+        if (result.orderStatus === "FAILED") {
+          setOrder(null);
+          setQuoteRefreshNonce((value) => value + 1);
+        }
         throw new Error(result.error || "Jupiter did not report a confirmed successful swap. Check transaction status before retrying.");
       }
       setExecutionUnknown(false);
