@@ -43,6 +43,14 @@ describe("validateFeeShares", () => {
     expect(result.errors.some((error) => error.includes("shareBps"))).toBe(true);
   });
 
+  test("rejects base58-looking strings that are not valid canonical public keys", () => {
+    const result = validateFeeShares([
+      { address: "0".repeat(32), shareBps: 10_000 },
+    ]);
+    expect(result.valid).toBe(false);
+    expect(result.errors.some((error) => error.includes("canonical Solana public key"))).toBe(true);
+  });
+
   test("rejects non-array payloads and out-of-range recipient counts", () => {
     expect(validateFeeShares(null).valid).toBe(false);
     expect(validateFeeShares([]).valid).toBe(false);
