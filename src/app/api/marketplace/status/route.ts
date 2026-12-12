@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Operational status reports actual DB availability and implemented capability.
- * Mainnet trading readiness stays false until the server-side swap and fee adapters are complete.
+ * Reports Jupiter swaps independently; overall production readiness also requires the remaining server-side integrations.
  */
 export async function GET() {
   const readiness = getMarketplaceReadiness();
