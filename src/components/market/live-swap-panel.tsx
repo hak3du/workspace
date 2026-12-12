@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { useConnection } from "@solana/wallet-adapter-react";
+import { useAppKit, useAppKitAccount, useAppKitProvider } from "@reown/appkit/react";
 import { PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { ArrowDownUp, Loader2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
+
 
 const WSOL_MINT = "So11111111111111111111111111111111111111112";
-const ENABLED = process.env.NEXT_PUBLIC_SOLANA_CLUSTER === "mainnet-beta" && process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING === "true";
+const ENABLED = process.env.AHE_MARKET_MODE === "mainnet" && process.env.NEXT_PUBLIC_SOLANA_CLUSTER === "mainnet-beta" && process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING === "true" && process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED === "true";
+type ReownSolanaProvider = { publicKey?: PublicKey; signTransaction(transaction: VersionedTransaction): Promise<VersionedTransaction>; signMessage(message: Uint8Array): Promise<Uint8Array | { signature: Uint8Array }> };
 const SLIPPAGE_BPS = 100;
 
 type Order = {
@@ -48,7 +50,12 @@ function base64ToBytes(value: string) {
 
 export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol: string; network: string }) {
   const { connection } = useConnection();
-  const { connected, publicKey, signTransaction } = useWallet();
+  const { open: openWalletModal } = useAppKit();
+  const { address, isConnected } = useAppKitAccount();
+  const { walletProvider } = useAppKitProvider<ReownSolanaProvider>("solana");
+  const connected = Boolean(isConnected && address && walletProvider);
+  const publicKey = useMemo(() => { try { return address ? new PublicKey(address) : null; } catch { return null; } }, [address]);
+  const signTransaction = walletProvider?.signTransaction.bind(walletProvider);
   const [side, setSide] = useState<"BUY" | "SELL">("BUY");
   const [amount, setAmount] = useState("0.05");
   const [percent, setPercent] = useState(100);
@@ -62,6 +69,8 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [lastSignature, setLastSignature] = useState("");
+  const [walletVerified, setWalletVerified] = useState(false);
+  const [walletVerifyBusy, setWalletVerifyBusy] = useState(false);
 
   const parsedMint = useMemo(() => {
     try { return new PublicKey(mint); } catch { return null; }
@@ -127,7 +136,7 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
       setOrder(null);
       setError("");
       setQuoteLoading(false);
-      if (!ENABLED || !connected || !publicKey || !parsedMint || decimals === null || !rawAmount || rawAmount === "0") return;
+      if (!ENABLED || !connected || !walletVerified || !publicKey || !parsedMint || decimals === null || !rawAmount || rawAmount === "0") return;
       if (network !== "mainnet-beta") {
         setError("Real swaps require NEXT_PUBLIC_SOLANA_CLUSTER=mainnet-beta in this deployment.");
         return;
@@ -160,7 +169,7 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [amount, connected, decimals, mint, network, parsedMint, publicKey, rawAmount, side, quoteRefreshNonce]);
+  }, [amount, connected, walletVerified, decimals, mint, network, parsedMint, publicKey, rawAmount, side, quoteRefreshNonce]);
 
   useEffect(() => {
     if (!order || !connected || pending) return;
@@ -168,9 +177,33 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
     return () => clearTimeout(timer);
   }, [order, connected, pending]);
 
+  async function verifyWallet() {
+    if (!publicKey || !walletProvider || walletVerifyBusy) return;
+    setWalletVerifyBusy(true);
+    setError("");
+    try {
+      const addressText = publicKey.toBase58();
+      const challengeResponse = await fetch("/api/wallet/verify/challenge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address: addressText }), cache: "no-store" });
+      const challenge = await challengeResponse.json() as { message?: string; nonce?: string; error?: string };
+      if (!challengeResponse.ok || !challenge.message || !challenge.nonce) throw new Error(challenge.error || "Could not create wallet verification challenge. Sign in first.");
+      const signed = await walletProvider.signMessage(new TextEncoder().encode(challenge.message));
+      const signatureBytes = signed instanceof Uint8Array ? signed : signed.signature;
+      let binary = ""; for (const byte of signatureBytes) binary += String.fromCharCode(byte);
+      const confirmResponse = await fetch("/api/wallet/verify/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address: addressText, nonce: challenge.nonce, signature: btoa(binary), provider: "Reown" }), cache: "no-store" });
+      const confirmed = await confirmResponse.json() as { verified?: boolean; error?: string };
+      if (!confirmResponse.ok || !confirmed.verified) throw new Error(confirmed.error || "Wallet verification failed.");
+      setWalletVerified(true);
+      setNotice("Wallet ownership verified. You can now request a live swap order.");
+      setQuoteRefreshNonce((value) => value + 1);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Wallet verification failed.");
+    } finally { setWalletVerifyBusy(false); }
+  }
+
   async function execute() {
     if (!ENABLED) throw new Error("Real swaps are disabled. Enable NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING in the Production environment.");
     if (!connected || !publicKey || !signTransaction) throw new Error("Connect a wallet that supports transaction signing.");
+    if (!walletVerified) throw new Error("Verify wallet ownership with a free signed message before trading.");
     if (!parsedMint || !order?.transaction || !order.requestId) throw new Error("No valid live order is available. Wait for a fresh quote.");
     if (network !== "mainnet-beta") throw new Error("Real swaps are blocked unless the app is configured for mainnet-beta.");
     if (order.createdAt && Date.now() - new Date(order.createdAt).getTime() > 20_000) {
