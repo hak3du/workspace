@@ -2,9 +2,9 @@
  * AHE Market deployment mode and integration readiness.
  *
  * Simulation is the safe default. Devnet and mainnet require explicit configuration.
- * Selecting "devnet" or "mainnet" does not enable real trading. The Pump.fun
- * transaction adapter stays unavailable until a real SDK-backed implementation
- * is merged and tested, so synthetic signatures cannot masquerade as live trades.
+ * Selecting "devnet" or "mainnet" does not enable real trading. The server-side
+ * Pump.fun swap adapter remains disabled; client-side create_v2 token launches
+ * are a separate, wallet-approved flow.
  */
 
 export type MarketMode = "simulation" | "devnet" | "mainnet" | "invalid";
