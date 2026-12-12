@@ -1,3 +1,5 @@
+import { PublicKey } from "@solana/web3.js";
+
 /**
  * Validation primitives for Pump.fun creator-fee sharing.
  *
@@ -22,8 +24,6 @@ export interface FeeShareValidation {
   totalBps: number;
   shares: Array<FeeShareInput & { percentage: number }>;
 }
-
-const BASE58_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 export function validateFeeShares(input: unknown): FeeShareValidation {
   const errors: string[] = [];
@@ -50,8 +50,14 @@ export function validateFeeShares(input: unknown): FeeShareValidation {
     const shareBps = candidate.shareBps;
     const label = typeof candidate.label === "string" ? candidate.label.trim().slice(0, 80) : undefined;
 
-    if (!BASE58_ADDRESS.test(address)) {
-      errors.push(`shares[${index}].address must look like a Solana base58 public key`);
+    let canonicalAddress = false;
+    try {
+      canonicalAddress = new PublicKey(address).toBase58() === address;
+    } catch {
+      canonicalAddress = false;
+    }
+    if (!canonicalAddress) {
+      errors.push(`shares[${index}].address must be a valid canonical Solana public key`);
     }
     if (seen.has(address)) errors.push(`shares[${index}].address is duplicated`);
     if (address) seen.add(address);
