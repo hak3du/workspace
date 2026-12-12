@@ -9,6 +9,25 @@ import { VersionedTransaction } from "@solana/web3.js";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+async function updateOrderLifecycle(
+  id: string,
+  data: {
+    status: string;
+    txSignature?: string | null;
+    executedInputAmount?: string | null;
+    executedOutputAmount?: string | null;
+    lastError?: string | null;
+  },
+) {
+  try {
+    await db.jupiterSwapOrder.update({ where: { id }, data });
+    return true;
+  } catch (cause) {
+    console.error("Jupiter order lifecycle persistence failed", { id, cause });
+    return false;
+  }
+}
+
 export async function POST(request: NextRequest) {
   if (!isJupiterSwapReady()) {
     return NextResponse.json({ error: "Live trading is disabled for this deployment." }, { status: 503, headers: { "Cache-Control": "no-store" } });
@@ -78,6 +97,28 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "The transaction's taker signer must be verified on your account." }, { status: 403, headers: { "Cache-Control": "no-store" } });
   }
 
+  const order = await db.jupiterSwapOrder.findUnique({ where: { requestId } }).catch(() => null);
+  if (!order) {
+    return NextResponse.json({ error: "This Jupiter request ID was not issued by this application. Request a fresh order." }, { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
+  if (order.userId !== session.user.id || order.walletAddress !== signedUserAddress) {
+    return NextResponse.json({ error: "This Jupiter order belongs to a different account or wallet." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
+  if (order.status !== "ORDERED") {
+    return NextResponse.json({ error: "This order has already been submitted, failed, expired, or has an unknown outcome. Do not replay it; request a fresh order after checking wallet activity.", orderStatus: order.status, signature: order.txSignature }, { status: 409, headers: { "Cache-Control": "no-store" } });
+  }
+  if (Date.now() - order.createdAt.getTime() > 90_000) {
+    await updateOrderLifecycle(order.id, { status: "EXPIRED", lastError: "Order expired before execution." });
+    return NextResponse.json({ error: "This order expired before execution. Request a fresh quote." }, { status: 409, headers: { "Cache-Control": "no-store" } });
+  }
+  const claimed = await db.jupiterSwapOrder.updateMany({
+    where: { id: order.id, status: "ORDERED" },
+    data: { status: "SUBMITTING" },
+  }).catch(() => ({ count: 0 }));
+  if (claimed.count !== 1) {
+    return NextResponse.json({ error: "This order is already being submitted or has already been consumed. Check its status before taking further action." }, { status: 409, headers: { "Cache-Control": "no-store" } });
+  }
+
   const apiKey = process.env.JUPITER_API_KEY;
   const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
   if (apiKey) headers["x-api-key"] = apiKey;
@@ -94,16 +135,38 @@ export async function POST(request: NextRequest) {
     if (!upstream.ok) {
       const message = typeof payload.error === "string" ? payload.error :
         typeof payload.message === "string" ? payload.message : "Jupiter could not execute this signed transaction.";
-      return NextResponse.json({ error: message, source: "Jupiter", details: payload }, { status: upstream.status === 429 ? 429 : 502, headers: { "Cache-Control": "no-store" } });
+      await updateOrderLifecycle(order.id, { status: "FAILED", lastError: message.slice(0, 500) });
+      return NextResponse.json({ error: message, source: "Jupiter", details: payload, orderStatus: "FAILED" }, { status: upstream.status === 429 ? 429 : 502, headers: { "Cache-Control": "no-store" } });
     }
-    return NextResponse.json({ ...payload, source: "Jupiter", receivedAt: new Date().toISOString() }, { headers: { "Cache-Control": "no-store, max-age=0" } });
-  } catch (error) {
+
+    const signature = typeof payload.signature === "string" ? payload.signature : null;
+    const resultStatus = payload.status === "Success" && signature
+      ? "CONFIRMED"
+      : payload.status === "Failed" ? "FAILED" : "UNKNOWN";
+    const persisted = await updateOrderLifecycle(order.id, {
+      status: resultStatus,
+      txSignature: signature,
+      executedInputAmount: typeof payload.totalInputAmount === "string" ? payload.totalInputAmount : null,
+      executedOutputAmount: typeof payload.totalOutputAmount === "string" ? payload.totalOutputAmount : null,
+      lastError: typeof payload.error === "string" ? payload.error.slice(0, 500) : null,
+    });
     return NextResponse.json({
-      error: error instanceof Error && error.name === "TimeoutError"
-        ? "Jupiter execution timed out. Check the transaction signature before retrying to avoid submitting twice."
-        : "Could not reach Jupiter execution service. Check transaction status before retrying.",
+      ...payload,
+      source: "Jupiter",
+      orderStatus: resultStatus,
+      orderLedgerPersisted: persisted,
+      receivedAt: new Date().toISOString(),
+    }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+  } catch (error) {
+    const message = error instanceof Error && error.name === "TimeoutError"
+      ? "Jupiter execution timed out. Check the transaction signature before retrying to avoid submitting twice."
+      : "Could not reach Jupiter execution service. Check transaction status before retrying.";
+    await updateOrderLifecycle(order.id, { status: "UNKNOWN", lastError: message });
+    return NextResponse.json({
+      error: message,
       source: "Jupiter",
       executionUnknown: true,
+      orderStatus: "UNKNOWN",
     }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }
