@@ -4,7 +4,7 @@ import { marketProxyRateLimit } from "@/lib/server/market-proxy-rate-limit";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
 import { db } from "@/lib/db";
-import { isPumpFunAdapterReady } from "@/lib/marketplace/config";
+import { isJupiterSwapReady } from "@/lib/marketplace/config";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -12,10 +12,7 @@ export const revalidate = 0;
 const VALID_AMOUNT = /^[1-9][0-9]{0,39}$/;
 
 export async function GET(request: NextRequest) {
-  if (!isPumpFunAdapterReady() ||
-      process.env.NEXT_PUBLIC_SOLANA_CLUSTER !== "mainnet-beta" ||
-      process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING !== "true" ||
-      process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED !== "true") {
+  if (!isJupiterSwapReady()) {
     return NextResponse.json({ error: "Live trading is disabled for this deployment." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
   const session = await getServerSession(authOptions);
@@ -70,6 +67,20 @@ export async function GET(request: NextRequest) {
   url.searchParams.set("taker", taker);
   url.searchParams.set("slippageBps", String(slippageBps));
 
+  // Optional Jupiter referral monetization. The account and fee-token ATAs must
+  // be initialized through Jupiter before enabling these environment values.
+  const referralAccount = process.env.JUPITER_REFERRAL_ACCOUNT;
+  const referralFee = Number(process.env.JUPITER_REFERRAL_FEE_BPS || "0");
+  if (referralAccount || referralFee) {
+    try { new PublicKey(referralAccount || ""); }
+    catch { return NextResponse.json({ error: "Jupiter referral account configuration is invalid." }, { status: 503 }); }
+    if (!Number.isInteger(referralFee) || referralFee < 50 || referralFee > 255) {
+      return NextResponse.json({ error: "JUPITER_REFERRAL_FEE_BPS must be an integer from 50 to 255." }, { status: 503 });
+    }
+    url.searchParams.set("referralAccount", referralAccount!);
+    url.searchParams.set("referralFee", String(referralFee));
+  }
+
   try {
     const upstream = await fetch(url.toString(), {
       headers,
@@ -82,11 +93,19 @@ export async function GET(request: NextRequest) {
         typeof payload.message === "string" ? payload.message : "Jupiter could not find a viable swap route.";
       return NextResponse.json({ error: message, source: "Jupiter" }, { status: upstream.status === 429 ? 429 : 502, headers: { "Cache-Control": "no-store" } });
     }
-    if (typeof payload.transaction !== "string" || typeof payload.requestId !== "string" ||
+    if (typeof payload.transaction !== "string" || payload.transaction.length < 80 || typeof payload.requestId !== "string" ||
         typeof payload.inAmount !== "string" || typeof payload.outAmount !== "string") {
       return NextResponse.json({ error: "Jupiter returned an incomplete order. No transaction was created.", source: "Jupiter" }, { status: 502 });
     }
-    return NextResponse.json({ ...payload, source: "Jupiter", createdAt: new Date().toISOString() }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+    if (referralAccount && payload.referralAccount !== referralAccount) {
+      return NextResponse.json({ error: "Jupiter did not confirm the configured referral account for this order. No transaction was returned for signing.", source: "Jupiter" }, { status: 502, headers: { "Cache-Control": "no-store" } });
+    }
+    return NextResponse.json({
+      ...payload,
+      source: "Jupiter",
+      feeDisclosure: referralAccount ? { kind: "integrator-referral", referralFeeBps: referralFee, referralAccount, feeMint: payload.feeMint ?? null, feeBps: payload.feeBps ?? null } : null,
+      createdAt: new Date().toISOString(),
+    }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (error) {
     const message = error instanceof Error && error.name === "TimeoutError"
       ? "Jupiter order request timed out. Retry before signing."
