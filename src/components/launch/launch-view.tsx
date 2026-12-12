@@ -87,10 +87,17 @@ export function LaunchView() {
   // with legacy simulated token cards or simulated market-cap calculations.
   useEffect(() => {
     let cancelled = false;
-    api<{ launches: OnchainLaunch[] }>("/api/market/onchain-launches?limit=24")
-      .then((data) => { if (!cancelled) setOnchainLaunches(data.launches); })
-      .catch(() => { if (!cancelled) setOnchainLaunches([]); });
-    return () => { cancelled = true; };
+    const loadOnchainLaunches = () => {
+      api<{ launches: OnchainLaunch[] }>("/api/market/onchain-launches?limit=24")
+        .then((data) => { if (!cancelled) setOnchainLaunches(data.launches); })
+        .catch(() => { if (!cancelled) setOnchainLaunches([]); });
+    };
+    loadOnchainLaunches();
+    window.addEventListener("quantum:onchain-launch-registered", loadOnchainLaunches);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("quantum:onchain-launch-registered", loadOnchainLaunches);
+    };
   }, []);
 
   // Load the marketplace capability contract separately from token listings.
