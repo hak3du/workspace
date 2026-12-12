@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useAppKitAccount, useAppKitProvider } from "@reown/appkit/react";
-import { Connection, Keypair, TransactionMessage, VersionedTransaction, clusterApiUrl, type Cluster } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, TransactionMessage, VersionedTransaction, clusterApiUrl, type Cluster } from "@solana/web3.js";
 import { PUMP_SDK, OnlinePumpSdk } from "@pump-fun/pump-sdk";
 import { Check, ImagePlus, Loader2, Rocket, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 type ReownSolanaProvider = {
+  publicKey?: PublicKey;
   signTransaction(transaction: VersionedTransaction): Promise<VersionedTransaction>;
 };
 
@@ -80,7 +81,11 @@ export function CreateTokenDialog({
         throw new Error(metadata.error || "Could not pin token metadata.");
       }
 
-      const creator = new (await import("@solana/web3.js")).PublicKey(address);
+      const creator = new PublicKey(address);
+      const providerAddress = walletProvider.publicKey?.toBase58();
+      if (providerAddress && providerAddress !== creator.toBase58()) {
+        throw new Error("Connected wallet provider and active account do not match. Reconnect the intended wallet.");
+      }
       const mint = Keypair.generate();
       const connection = new Connection(
         process.env.NEXT_PUBLIC_SOLANA_RPC_URL || clusterApiUrl(cluster),
