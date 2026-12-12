@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PublicKey } from "@solana/web3.js";
+import { PublicKey, VersionedTransaction } from "@solana/web3.js";
+import { createHash } from "node:crypto";
 import { marketProxyRateLimit } from "@/lib/server/market-proxy-rate-limit";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
@@ -101,6 +102,21 @@ export async function GET(request: NextRequest) {
         typeof payload.outAmount !== "string" || !/^[1-9][0-9]{0,39}$/.test(payload.outAmount)) {
       return NextResponse.json({ error: "Jupiter returned an incomplete or invalid order. No transaction was created.", source: "Jupiter" }, { status: 502 });
     }
+    let messageHash: string;
+    try {
+      const transactionBytes = Buffer.from(payload.transaction, "base64");
+      if (transactionBytes.toString("base64") !== payload.transaction) throw new Error("Non-canonical base64");
+      const orderTransaction = VersionedTransaction.deserialize(transactionBytes);
+      const orderMessage = orderTransaction.message;
+      const orderKeys = "staticAccountKeys" in orderMessage ? orderMessage.staticAccountKeys : orderMessage.accountKeys;
+      if (orderMessage.header.numRequiredSignatures < 1 || !orderKeys[0]?.equals(new PublicKey(taker))) {
+        throw new Error("Order taker is not the transaction fee payer");
+      }
+      messageHash = createHash("sha256").update(orderMessage.serialize()).digest("hex");
+    } catch {
+      return NextResponse.json({ error: "Jupiter returned a malformed transaction or an order for a different taker. Nothing was returned for signing.", source: "Jupiter" }, { status: 502, headers: { "Cache-Control": "no-store" } });
+    }
+
     const reportedFeeBps = Number(payload.feeBps);
     let validFeeMint = false;
     if (typeof payload.feeMint === "string") {
@@ -118,6 +134,7 @@ export async function GET(request: NextRequest) {
       await db.jupiterSwapOrder.create({
         data: {
           requestId: payload.requestId,
+          messageHash,
           userId: session.user.id,
           walletAddress: taker,
           inputMint,
