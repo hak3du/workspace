@@ -55,10 +55,13 @@ describe("AHE Market runtime guard", () => {
     process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED = "false";
     expect(isJupiterSwapReady()).toBe(false);
     process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED = "true";
-    delete process.env.SOLANA_RPC_URL;
+    process.env.SOLANA_RPC_URL = "http://rpc.example.invalid";
     expect(isJupiterSwapReady()).toBe(false);
     process.env.SOLANA_RPC_URL = "https://rpc.example.invalid";
     delete process.env.NEXT_PUBLIC_SOLANA_RPC_URL;
+    expect(isJupiterSwapReady()).toBe(false);
+    process.env.NEXT_PUBLIC_SOLANA_RPC_URL = "https://rpc.example.invalid";
+    delete process.env.SOLANA_RPC_URL;
     expect(isJupiterSwapReady()).toBe(false);
   });
 
