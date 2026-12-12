@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSessionUser } from "@/lib/session";
+import { AuthenticationRequiredError, getSessionUser } from "@/lib/session";
 import { botTrade, curveProgress, fakeTxSig, solOut, spotPrice, tokensOut, BOT_LABELS, TOTAL_SUPPLY } from "@/lib/bonding";
 import { SOL_USD } from "@/lib/format";
 import { isSimulationMode } from "@/lib/marketplace/config";
@@ -322,6 +322,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       botTrade: result.botTrade, // undefined when no bot trade happened
     });
   } catch (err) {
+    if (err instanceof AuthenticationRequiredError) {
+      return NextResponse.json({ error: err.message, code: "AUTHENTICATION_REQUIRED" }, { status: 401 });
+    }
     console.error("token trade error", err);
     return NextResponse.json({ error: "Failed to execute trade" }, { status: 500 });
   }
