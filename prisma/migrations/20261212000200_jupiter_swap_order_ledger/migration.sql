@@ -2,6 +2,7 @@
 CREATE TABLE "JupiterSwapOrder" (
   "id" TEXT NOT NULL PRIMARY KEY,
   "requestId" TEXT NOT NULL,
+  "messageHash" TEXT NOT NULL,
   "userId" TEXT NOT NULL,
   "walletAddress" TEXT NOT NULL,
   "inputMint" TEXT NOT NULL,
