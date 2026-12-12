@@ -38,6 +38,7 @@ export function CreateTokenDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<LaunchReceipt | null>(null);
+  const [registrationWarning, setRegistrationWarning] = useState<string | null>(null);
 
   const validName = name.trim().length >= 2 && name.trim().length <= 32;
   const validSymbol = /^[A-Z0-9]{2,10}$/.test(symbol);
@@ -64,6 +65,7 @@ export function CreateTokenDialog({
     setBusy(true);
     setError(null);
     setReceipt(null);
+    setRegistrationWarning(null);
     try {
       // Pin image + metadata before requesting a wallet signature. The server
       // keeps the Pinata credential; only public IPFS URIs return to the client.
@@ -135,6 +137,24 @@ export function CreateTokenDialog({
         throw new Error("Transaction confirmed, but the resulting Pump bonding curve could not be verified. Signature: " + signature);
       }
 
+      // Register only after chain confirmation and local curve verification.
+      // The API independently re-checks the Pump curve and pinned metadata.
+      const registrationResponse = await fetch("/api/market/onchain-launches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mint: mint.publicKey.toBase58(),
+          signature,
+          creatorWallet: creator.toBase58(),
+          metadataUri: metadata.metadataUri,
+        }),
+        cache: "no-store",
+      });
+      const registration = await registrationResponse.json() as { error?: string };
+      if (!registrationResponse.ok) {
+        setRegistrationWarning(registration.error || "The on-chain launch is confirmed, but registry sync failed. Retry registry sync later.");
+      }
+
       const explorerCluster = cluster === "mainnet-beta" ? "" : `?cluster=${cluster}`;
       setReceipt({
         mint: mint.publicKey.toBase58(),
@@ -155,6 +175,7 @@ export function CreateTokenDialog({
       if (!next) {
         setReceipt(null);
         setError(null);
+        setRegistrationWarning(null);
       }
     }
   }
@@ -184,7 +205,8 @@ export function CreateTokenDialog({
             <a href={receipt.explorerUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm text-violet-300 underline">
               View confirmed transaction <ExternalLink className="size-4" />
             </a>
-            <p className="text-xs text-muted-foreground">The on-chain mint and bonding curve were verified. The launch is not yet inserted into the app's legacy simulated token feed.</p>
+            <p className="text-xs text-muted-foreground">The on-chain mint and Pump bonding curve were verified. This launch is stored in the separate on-chain registry; simulated market metrics are not attached.</p>
+            {registrationWarning && <p role="status" className="rounded-lg border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-100">{registrationWarning}</p>}
             <DialogFooter>
               <Button className="h-11" onClick={() => close(false)}>Close</Button>
             </DialogFooter>
