@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { marketProxyRateLimit } from "@/lib/server/market-proxy-rate-limit";
+import { getSessionUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -16,6 +17,12 @@ function jsonError(message: string, status: number) {
  * Pinata. The Pinata JWT remains server-side; no client-supplied URI is trusted.
  */
 export async function POST(request: NextRequest) {
+  try {
+    await getSessionUser();
+  } catch {
+    return jsonError("Sign in before uploading launch metadata.", 401);
+  }
+
   const rate = marketProxyRateLimit(request, "pump-metadata", 8);
   if (!rate.allowed) {
     return jsonError("Metadata uploads are temporarily rate limited.", 429);
