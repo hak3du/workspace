@@ -72,11 +72,11 @@ export function CreatorFeeSharing({ mint, creatorWallet }: { mint: string; creat
     setMessage("");
     try {
       const latest = await new OnlinePumpSdk(connection).fetchBondingCurve(mintKey);
-      if (!latest.creator.equals(wallet)) throw new Error("Connected wallet is not the current Pump creator authority.");
       if (latest.complete) throw new Error("This coin has graduated. The AMM fee-sweep path must be used; this bonding-curve-only action is blocked.");
 
       const instructions = [];
       if (action === "configure") {
+        if (!latest.creator.equals(wallet)) throw new Error("Connected wallet is not the current Pump creator authority.");
         if (configured) throw new Error("A fee-sharing configuration already exists. Pump revokes the admin after the final share list is set; it cannot be edited again.");
         const parsed = rows.map((row) => ({ address: row.address.trim(), shareBps: Number(row.shareBps) }));
         const validation = validateFeeShares(parsed);
