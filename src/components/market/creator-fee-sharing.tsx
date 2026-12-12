@@ -20,7 +20,7 @@ type ShareRow = { address: string; shareBps: string };
 
 export function CreatorFeeSharing({ mint, creatorWallet }: { mint: string; creatorWallet: string }) {
   const { connection } = useConnection();
-  const { address, isConnected } = useAppKitAccount();
+  const { address, isConnected } = useAppKitAccount({ namespace: "solana" });
   const { walletProvider } = useAppKitProvider<ReownSolanaProvider>("solana");
   const [rows, setRows] = useState<ShareRow[]>([{ address: creatorWallet, shareBps: "10000" }]);
   const [configured, setConfigured] = useState(false);
