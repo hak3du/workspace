@@ -65,12 +65,18 @@ export async function POST(request: NextRequest) {
   const signerAddresses = accountKeys
     .slice(0, message.header.numRequiredSignatures)
     .map((key) => key.toBase58());
-  const ownedSigners = await db.wallet.findMany({
-    where: { userId: session.user.id, verified: true, address: { in: signerAddresses } },
+  // Jupiter swap orders have one taker signer. Requiring that exact signer
+  // prevents a verified wallet being included as a secondary signer on an
+  // otherwise unrelated transaction.
+  if (signerAddresses.length !== 1) {
+    return NextResponse.json({ error: "The swap transaction must have exactly one wallet signer." }, { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
+  const ownedSigner = await db.wallet.findFirst({
+    where: { userId: session.user.id, verified: true, address: signerAddresses[0], provider: { in: ["Phantom", "Solflare"] } },
     select: { address: true },
-  }).catch(() => []);
-  if (ownedSigners.length === 0) {
-    return NextResponse.json({ error: "The signed transaction must include a signer wallet verified on your account." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }).catch(() => null);
+  if (!ownedSigner || ownedSigner.address !== signerAddresses[0]) {
+    return NextResponse.json({ error: "The transaction's taker signer must be verified on your account." }, { status: 403, headers: { "Cache-Control": "no-store" } });
   }
 
   const apiKey = process.env.JUPITER_API_KEY;
