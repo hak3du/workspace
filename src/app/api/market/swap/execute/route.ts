@@ -158,8 +158,16 @@ export async function POST(request: NextRequest) {
     if (!upstream.ok) {
       const message = typeof payload.error === "string" ? payload.error :
         typeof payload.message === "string" ? payload.message : "Jupiter could not execute this signed transaction.";
-      await updateOrderLifecycle(order.id, { status: "FAILED", lastError: message.slice(0, 500) });
-      return NextResponse.json({ error: message, source: "Jupiter", details: payload, orderStatus: "FAILED" }, { status: upstream.status === 429 ? 429 : 502, headers: { "Cache-Control": "no-store" } });
+      const outcomeUnknown = upstream.status >= 500;
+      const orderStatus = outcomeUnknown ? "UNKNOWN" : "FAILED";
+      await updateOrderLifecycle(order.id, { status: orderStatus, lastError: message.slice(0, 500) });
+      return NextResponse.json({
+        error: message,
+        source: "Jupiter",
+        details: payload,
+        orderStatus,
+        executionUnknown: outcomeUnknown,
+      }, { status: upstream.status === 429 ? 429 : 502, headers: { "Cache-Control": "no-store" } });
     }
 
     const signature = typeof payload.signature === "string" ? payload.signature : null;
