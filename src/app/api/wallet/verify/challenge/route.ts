@@ -4,6 +4,7 @@ import { getServerSession } from "next-auth";
 import { PublicKey } from "@solana/web3.js";
 import { authOptions } from "@/lib/auth-options";
 import { db } from "@/lib/db";
+import { marketProxyRateLimit } from "@/lib/server/market-proxy-rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,14 @@ export async function POST(request: NextRequest) {
   }
   if (!process.env.NEXTAUTH_URL) {
     return NextResponse.json({ error: "NEXTAUTH_URL must be configured before wallet verification." }, { status: 503 });
+  }
+
+  const rate = marketProxyRateLimit(request, "wallet-challenge", 10);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: "Too many wallet verification requests. Wait briefly and retry." }, {
+      status: 429,
+      headers: { "Retry-After": String(rate.retryAfterSeconds), "Cache-Control": "no-store" },
+    });
   }
 
   let body: unknown;
