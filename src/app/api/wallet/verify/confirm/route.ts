@@ -4,6 +4,7 @@ import { getServerSession } from "next-auth";
 import { PublicKey } from "@solana/web3.js";
 import { authOptions } from "@/lib/auth-options";
 import { db } from "@/lib/db";
+import { marketProxyRateLimit } from "@/lib/server/market-proxy-rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,14 @@ export async function POST(request: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
     return NextResponse.json({ verified: false, error: "Sign in before linking a wallet." }, { status: 401 });
+  }
+
+  const rate = marketProxyRateLimit(request, "wallet-confirm", 10);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: "Too many wallet verification requests. Wait briefly and retry." }, {
+      status: 429,
+      headers: { "Retry-After": String(rate.retryAfterSeconds), "Cache-Control": "no-store" },
+    });
   }
 
   let body: unknown;
