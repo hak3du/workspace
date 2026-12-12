@@ -60,8 +60,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "The supplied transaction is malformed or not fully signed." }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
 
-  const signerAddresses = transaction.message.staticAccountKeys
-    .slice(0, transaction.message.header.numRequiredSignatures)
+  const message = transaction.message;
+  const accountKeys = "staticAccountKeys" in message ? message.staticAccountKeys : message.accountKeys;
+  const signerAddresses = accountKeys
+    .slice(0, message.header.numRequiredSignatures)
     .map((key) => key.toBase58());
   const ownedSigners = await db.wallet.findMany({
     where: { userId: session.user.id, verified: true, address: { in: signerAddresses } },
