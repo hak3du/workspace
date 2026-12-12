@@ -177,10 +177,10 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
   }, [amount, connected, walletVerified, decimals, mint, network, parsedMint, publicKey, rawAmount, side, quoteRefreshNonce]);
 
   useEffect(() => {
-    if (!order || !connected || !walletVerified || pending) return;
+    if (!order || !connected || !walletVerified || pending || executionUnknown) return;
     const timer = setTimeout(() => setQuoteRefreshNonce((value) => value + 1), 12_000);
     return () => clearTimeout(timer);
-  }, [order, connected, walletVerified, pending]);
+  }, [order, connected, walletVerified, pending, executionUnknown]);
 
   async function verifyWallet() {
     if (!publicKey || !walletProvider || walletVerifyBusy) return;
