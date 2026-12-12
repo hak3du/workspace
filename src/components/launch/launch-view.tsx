@@ -243,7 +243,7 @@ export function LaunchView() {
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 id="verified-launches-heading" className="text-lg font-bold">Verified Pump.fun launches</h2>
-            <p className="text-xs text-muted-foreground">RPC-verified mint and bonding-curve records. No synthetic prices, volume or holder counts.</p>
+            <p className="text-xs text-muted-foreground">Mint and Pump bonding curve verified against RPC at registration. No synthetic prices, volume or holder counts.</p>
           </div>
           <Badge variant="outline" className="border-emerald-400/30 text-emerald-300">On-chain registry</Badge>
         </div>
