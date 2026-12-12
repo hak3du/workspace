@@ -68,11 +68,11 @@ export function CreatorFeeSharing({ mint, creatorWallet }: { mint: string; creat
 
   async function submit(action: "configure" | "distribute") {
     if (!wallet || !mintKey || !walletProvider || busy) return;
-    if (walletProvider.publicKey && !walletProvider.publicKey.equals(wallet)) throw new Error("The connected wallet provider does not match the active creator account.");
     setBusy(true);
     setError("");
     setMessage("");
     try {
+      if (walletProvider.publicKey && !walletProvider.publicKey.equals(wallet)) throw new Error("The connected wallet provider does not match the active creator account.");
       const latest = await new OnlinePumpSdk(connection).fetchBondingCurve(mintKey);
       if (latest.complete) throw new Error("This coin has graduated. The AMM fee-sweep path must be used; this bonding-curve-only action is blocked.");
 
