@@ -26,7 +26,7 @@ The server verification route uses `NEXT_PUBLIC_SOLANA_RPC_URL` when configured,
 
 ## Database application
 
-The Prisma schema and incremental SQLite SQL migration add `OnchainLaunch`. The repository's historical migration directory is not a complete baseline for a fresh database. Do not assume that `prisma migrate deploy` can initialize an empty database from this migration history.
+The Prisma schema and incremental SQLite SQL migrations add `OnchainLaunch` and `JupiterSwapOrder`. The repository's historical migration directory is not a complete baseline for a fresh database. Do not assume that `prisma migrate deploy` can initialize an empty database from this migration history.
 
 For a current SQLite database managed with `prisma db push`, apply the schema with:
 
