@@ -97,7 +97,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "The transaction's taker signer must be verified on your account." }, { status: 403, headers: { "Cache-Control": "no-store" } });
   }
 
-  let order;
+  let order: Awaited<ReturnType<typeof db.jupiterSwapOrder.findUnique>> = null;
   try { order = await db.jupiterSwapOrder.findUnique({ where: { requestId } }); }
   catch { return NextResponse.json({ error: "The swap order ledger is unavailable. No execution was submitted." }, { status: 503, headers: { "Cache-Control": "no-store" } }); }
   if (!order) {
@@ -113,16 +113,17 @@ export async function POST(request: NextRequest) {
     await updateOrderLifecycle(order.id, { status: "EXPIRED", lastError: "Order expired before execution." });
     return NextResponse.json({ error: "This order expired before execution. Request a fresh quote." }, { status: 409, headers: { "Cache-Control": "no-store" } });
   }
-  let claimed;
+  let claimedCount = 0;
   try {
-    claimed = await db.jupiterSwapOrder.updateMany({
+    const claimed = await db.jupiterSwapOrder.updateMany({
       where: { id: order.id, status: "ORDERED" },
       data: { status: "SUBMITTING" },
     });
+    claimedCount = claimed.count;
   } catch {
     return NextResponse.json({ error: "The order ledger could not claim this request. No execution was submitted." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
-  if (claimed.count !== 1) {
+  if (claimedCount !== 1) {
     return NextResponse.json({ error: "This order is already being submitted or has already been consumed. Check its status before taking further action." }, { status: 409, headers: { "Cache-Control": "no-store" } });
   }
 
