@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Operational status reports actual DB availability and implemented capability.
- * Mainnet readiness stays false until wallet and Pump.fun transaction flows exist.
+ * Mainnet trading readiness stays false until the server-side swap and fee adapters are complete.
  */
 export async function GET() {
   const readiness = getMarketplaceReadiness();
