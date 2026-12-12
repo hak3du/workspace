@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
+import { Connection } from "@solana/web3.js";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -15,10 +16,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "A valid Jupiter request ID is required." }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
   try {
-    const order = await db.jupiterSwapOrder.findFirst({
+    let order = await db.jupiterSwapOrder.findFirst({
       where: { requestId, userId: session.user.id },
       select: {
-        requestId: true, walletAddress: true, inputMint: true, outputMint: true,
+        id: true, requestId: true, walletAddress: true, inputMint: true, outputMint: true,
         inputAmount: true, quotedOutputAmount: true, status: true, txSignature: true,
         executedInputAmount: true, executedOutputAmount: true, feeMint: true,
         feeBps: true, referralAccount: true, referralFeeBps: true, createdAt: true, updatedAt: true,
@@ -26,6 +27,37 @@ export async function GET(request: NextRequest) {
       },
     });
     if (!order) return NextResponse.json({ error: "Swap order not found for this account." }, { status: 404, headers: { "Cache-Control": "no-store" } });
+
+    // When Jupiter's execute response was lost, reconcile the deterministic
+    // transaction signature from the signed message against Solana RPC.
+    if ((order.status === "SUBMITTING" || order.status === "UNKNOWN") && order.txSignature && process.env.SOLANA_RPC_URL) {
+      const connection = new Connection(process.env.SOLANA_RPC_URL, "confirmed");
+      const statuses = await connection.getSignatureStatuses([order.txSignature], { searchTransactionHistory: true });
+      const chainStatus = statuses.value[0];
+      if (chainStatus?.err) {
+        await db.jupiterSwapOrder.update({
+          where: { id: order.id },
+          data: { status: "FAILED", lastError: "Solana RPC reports a failed transaction." },
+        });
+      } else if (chainStatus?.confirmationStatus === "confirmed" || chainStatus?.confirmationStatus === "finalized") {
+        await db.jupiterSwapOrder.update({
+          where: { id: order.id },
+          data: { status: "CONFIRMED", lastError: null },
+        });
+      }
+      order = await db.jupiterSwapOrder.findUnique({
+        where: { id: order.id },
+        select: {
+          id: true, requestId: true, walletAddress: true, inputMint: true, outputMint: true,
+          inputAmount: true, quotedOutputAmount: true, status: true, txSignature: true,
+          executedInputAmount: true, executedOutputAmount: true, feeMint: true,
+          feeBps: true, referralAccount: true, referralFeeBps: true, createdAt: true, updatedAt: true,
+          lastError: true,
+        },
+      });
+      if (!order) return NextResponse.json({ error: "Swap order record disappeared during reconciliation." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
+
     return NextResponse.json({
       ...order,
       createdAt: order.createdAt.toISOString(),
