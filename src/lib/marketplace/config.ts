@@ -38,16 +38,18 @@ export function isPumpFunAdapterReady(): boolean {
 export function getMarketplaceReadiness() {
   const mode = getMarketMode();
   const adapterReady = isPumpFunAdapterReady();
+  const jupiterSwapReady = isJupiterSwapReady();
 
   return {
     mode,
     launchesEnabled: mode === "simulation" || adapterReady,
-    realTransactionsEnabled: mode !== "simulation" && adapterReady,
+    realTransactionsEnabled: mode === "mainnet" && (adapterReady || jupiterSwapReady),
     productionReady: mode === "mainnet" && adapterReady,
     integrations: {
       wallet: "not-connected" as const,
       solanaRpc: process.env.SOLANA_RPC_URL ? "configured" as const : "not-configured" as const,
       pumpFun: adapterReady ? "connected" as const : "not-implemented" as const,
+      jupiterSwap: jupiterSwapReady ? "connected" as const : "not-configured" as const,
       creatorFeeSharing: adapterReady ? "available" as const : "not-implemented" as const,
       aheVerification: "not-connected" as const,
     },
