@@ -2,7 +2,7 @@
 
 ## Jupiter Swap V2 execution
 
-The live swap panel uses Jupiter Swap V2 `/order` and `/execute` on mainnet. The user connects through Reown AppKit, verifies wallet ownership with the application's expiring single-use Ed25519 challenge, receives a live order, reviews it, and signs the transaction in the connected wallet. The server accepts execution only when:
+The live swap panel uses Jupiter Swap V2 `/order` and `/execute` on mainnet. The user connects through Reown AppKit, verifies wallet ownership with the application's expiring single-use Ed25519 challenge, receives a live order, reviews it, and signs the transaction in the connected wallet. The server persists each order before returning a transaction to the browser. Execution is bound to that stored request ID, account, and wallet, and a conditional status transition prevents duplicate submissions. The authenticated status endpoint exposes the order lifecycle and transaction signature to its owner. The server accepts execution only when:
 
 - Mainnet mode, the mainnet-beta cluster, the two explicit trading verification flags, and a server-side Solana RPC are configured.
 - The user has an authenticated session.
@@ -37,7 +37,7 @@ Once configured, anyone may trigger `distribute_creator_fees_v2`; the app provid
 
 ## Release gates and configuration
 
-The example environment includes the explicit gates. They remain disabled by default. For any real-money deployment, first verify:
+The Prisma schema now includes a persistent `JupiterSwapOrder` ledger. Apply the incremental SQLite schema update with `bunx prisma db push` and regenerate the Prisma client with `bunx prisma generate` before enabling the route. The example environment includes the explicit gates. They remain disabled by default. For any real-money deployment, first verify:
 
 1. The project referral account and all supported referral token accounts are initialized.
 2. The Pump creator fee split has been reviewed and approved by the actual creator.
