@@ -24,6 +24,7 @@ import { usd, compact } from "@/lib/format";
 import { useApp } from "@/store/app-store";
 import type { TokenDTO } from "@/lib/types";
 import { CreateTokenDialog } from "@/components/launch/create-token-dialog";
+import { CreatorFeeSharing } from "@/components/market/creator-fee-sharing";
 import { TokenCard } from "@/components/launch/token-card";
 
 type Tab = "terminal" | "following" | "created";
@@ -259,6 +260,7 @@ export function LaunchView() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold">{launch.name} <span className="text-xs text-muted-foreground">${launch.symbol}</span></div>
                   <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{launch.description || "No description supplied."}</p>
+                  <CreatorFeeSharing mint={launch.mint} creatorWallet={launch.creatorWallet} />
                   <div className="mt-2 flex flex-wrap gap-3 text-[11px]">
                     <a className="text-violet-300 underline" href={"https://explorer.solana.com/address/" + launch.mint + (launch.cluster === "mainnet-beta" ? "" : "?cluster=" + launch.cluster)} target="_blank" rel="noreferrer">Mint</a>
                     <a className="text-violet-300 underline" href={"https://explorer.solana.com/tx/" + launch.txSignature + (launch.cluster === "mainnet-beta" ? "" : "?cluster=" + launch.cluster)} target="_blank" rel="noreferrer">Transaction</a>
