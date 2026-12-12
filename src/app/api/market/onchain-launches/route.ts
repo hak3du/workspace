@@ -67,7 +67,15 @@ export async function POST(request: NextRequest) {
       commitment: "confirmed",
       maxSupportedTransactionVersion: 0,
     });
-    if (!tx || tx.meta?.err) return error("Transaction is not confirmed successfully on the configured Solana cluster.", 422);
+    if (!tx || tx.meta?.err || !tx.transaction.signatures.includes(signature)) {
+      return error("Transaction is not confirmed successfully on the configured Solana cluster.", 422);
+    }
+    const creatorSignedTransaction = tx.transaction.message.accountKeys.some(
+      (account) => account.pubkey.equals(creator) && account.signer,
+    );
+    if (!creatorSignedTransaction) {
+      return error("The supplied creator wallet did not sign this confirmed transaction.", 422);
+    }
 
     // Curve existence and creator ownership are authoritative Pump state checks.
     const pump = new OnlinePumpSdk(connection);
