@@ -27,7 +27,7 @@ export function isSimulationMode(): boolean {
 }
 
 /**
- * This stays false until a production-quality Pump.fun/Solana adapter exists.
+ * This stays false until the production-quality server-side swap/trading adapter exists.
  * Do not replace with an environment flag: configuration alone must never
  * assert that unimplemented transaction code is ready.
  */
