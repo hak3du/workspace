@@ -102,6 +102,9 @@ export async function POST(req: NextRequest) {
     // fullKey is shown exactly once by the UI ("You won't see this again").
     return NextResponse.json({ key: toKeyDTO(key), fullKey }, { status: 201 });
   } catch (err) {
+    if (err instanceof AuthenticationRequiredError) {
+      return NextResponse.json({ error: err.message, code: "AUTHENTICATION_REQUIRED" }, { status: 401 });
+    }
     console.error("ahe/keys POST error", err);
     return NextResponse.json({ error: "Failed to create API key" }, { status: 500 });
   }
