@@ -3,6 +3,7 @@ import { getMarketMode, getMarketplaceReadiness, isJupiterSwapReady, isSimulatio
 
 const originalMode = process.env.AHE_MARKET_MODE;
 const originalRpc = process.env.SOLANA_RPC_URL;
+const originalPublicRpc = process.env.NEXT_PUBLIC_SOLANA_RPC_URL;
 const originalCluster = process.env.NEXT_PUBLIC_SOLANA_CLUSTER;
 const originalEnableTrading = process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING;
 const originalTradingVerified = process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED;
@@ -12,6 +13,8 @@ afterEach(() => {
   else process.env.AHE_MARKET_MODE = originalMode;
   if (originalRpc === undefined) delete process.env.SOLANA_RPC_URL;
   else process.env.SOLANA_RPC_URL = originalRpc;
+  if (originalPublicRpc === undefined) delete process.env.NEXT_PUBLIC_SOLANA_RPC_URL;
+  else process.env.NEXT_PUBLIC_SOLANA_RPC_URL = originalPublicRpc;
   if (originalCluster === undefined) delete process.env.NEXT_PUBLIC_SOLANA_CLUSTER;
   else process.env.NEXT_PUBLIC_SOLANA_CLUSTER = originalCluster;
   if (originalEnableTrading === undefined) delete process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING;
@@ -47,11 +50,15 @@ describe("AHE Market runtime guard", () => {
     process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING = "true";
     process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED = "true";
     process.env.SOLANA_RPC_URL = "https://rpc.example.invalid";
+    process.env.NEXT_PUBLIC_SOLANA_RPC_URL = "https://rpc.example.invalid";
     expect(isJupiterSwapReady()).toBe(true);
     process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED = "false";
     expect(isJupiterSwapReady()).toBe(false);
     process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED = "true";
     delete process.env.SOLANA_RPC_URL;
+    expect(isJupiterSwapReady()).toBe(false);
+    process.env.SOLANA_RPC_URL = "https://rpc.example.invalid";
+    delete process.env.NEXT_PUBLIC_SOLANA_RPC_URL;
     expect(isJupiterSwapReady()).toBe(false);
   });
 
