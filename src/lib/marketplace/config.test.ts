@@ -7,6 +7,7 @@ const originalPublicRpc = process.env.NEXT_PUBLIC_SOLANA_RPC_URL;
 const originalCluster = process.env.NEXT_PUBLIC_SOLANA_CLUSTER;
 const originalEnableTrading = process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING;
 const originalTradingVerified = process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED;
+const originalJupiterApiKey = process.env.JUPITER_API_KEY;
 
 afterEach(() => {
   if (originalMode === undefined) delete process.env.AHE_MARKET_MODE;
@@ -21,6 +22,8 @@ afterEach(() => {
   else process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING = originalEnableTrading;
   if (originalTradingVerified === undefined) delete process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED;
   else process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED = originalTradingVerified;
+  if (originalJupiterApiKey === undefined) delete process.env.JUPITER_API_KEY;
+  else process.env.JUPITER_API_KEY = originalJupiterApiKey;
 });
 
 describe("AHE Market runtime guard", () => {
@@ -49,6 +52,7 @@ describe("AHE Market runtime guard", () => {
     process.env.NEXT_PUBLIC_SOLANA_CLUSTER = "mainnet-beta";
     process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING = "true";
     process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED = "true";
+    process.env.JUPITER_API_KEY = "test-key";
     process.env.SOLANA_RPC_URL = "https://rpc.example.invalid";
     process.env.NEXT_PUBLIC_SOLANA_RPC_URL = "https://rpc.example.invalid";
     expect(isJupiterSwapReady()).toBe(true);
@@ -62,6 +66,9 @@ describe("AHE Market runtime guard", () => {
     expect(isJupiterSwapReady()).toBe(false);
     process.env.NEXT_PUBLIC_SOLANA_RPC_URL = "https://rpc.example.invalid";
     delete process.env.SOLANA_RPC_URL;
+    expect(isJupiterSwapReady()).toBe(false);
+    process.env.SOLANA_RPC_URL = "https://rpc.example.invalid";
+    delete process.env.JUPITER_API_KEY;
     expect(isJupiterSwapReady()).toBe(false);
   });
 
