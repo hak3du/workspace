@@ -175,7 +175,9 @@ export function LaunchView() {
                     ? "Simulation Â· database-backed"
                     : marketplaceStatus.environment === "invalid"
                       ? "Invalid environment Â· launches locked"
-                      : `${marketplaceStatus.environment} Â· real transactions disabled`
+                      : marketplaceStatus.realTransactionsEnabled
+                        ? `${marketplaceStatus.environment} · Jupiter swaps enabled`
+                        : `${marketplaceStatus.environment} · live trading disabled`
                   : "Checking environmentâ€¦"}
             </Badge>
           </div>
