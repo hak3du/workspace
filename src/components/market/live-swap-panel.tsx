@@ -256,7 +256,7 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
         throw new Error(result.error || "Swap execution failed. Check the signature before retrying.");
       }
       if (result.signature) setLastSignature(result.signature);
-      if (result.status !== "Success" || !result.signature) {
+      if (result.status !== "Success" || !result.signature || result.orderStatus !== "CONFIRMED") {
         if (result.orderStatus === "UNKNOWN") setExecutionUnknown(true);
         if (result.orderStatus === "FAILED") {
           setOrder(null);
