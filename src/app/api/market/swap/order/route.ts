@@ -101,8 +101,18 @@ export async function GET(request: NextRequest) {
         typeof payload.outAmount !== "string" || !/^[1-9][0-9]{0,39}$/.test(payload.outAmount)) {
       return NextResponse.json({ error: "Jupiter returned an incomplete or invalid order. No transaction was created.", source: "Jupiter" }, { status: 502 });
     }
-    if (referralAccount && (payload.referralAccount !== referralAccount || Number(payload.feeBps) < referralFee)) {
-      return NextResponse.json({ error: "Jupiter did not confirm the configured referral account for this order. No transaction was returned for signing.", source: "Jupiter" }, { status: 502, headers: { "Cache-Control": "no-store" } });
+    const reportedFeeBps = Number(payload.feeBps);
+    let validFeeMint = false;
+    if (typeof payload.feeMint === "string") {
+      try { validFeeMint = new PublicKey(payload.feeMint).toBase58() === payload.feeMint; } catch { validFeeMint = false; }
+    }
+    if (referralAccount && (
+      payload.referralAccount !== referralAccount ||
+      !Number.isInteger(reportedFeeBps) ||
+      reportedFeeBps < referralFee ||
+      !validFeeMint
+    )) {
+      return NextResponse.json({ error: "Jupiter did not confirm the configured referral account, fee rate and fee mint for this order. No transaction was returned for signing.", source: "Jupiter" }, { status: 502, headers: { "Cache-Control": "no-store" } });
     }
     try {
       await db.jupiterSwapOrder.create({
