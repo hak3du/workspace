@@ -376,6 +376,7 @@ model OnchainLaunch {
 model JupiterSwapOrder {
   id                   String   @id @default(cuid())
   requestId            String   @unique
+  messageHash           String
   userId               String
   walletAddress        String
   inputMint            String
