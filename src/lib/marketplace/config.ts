@@ -50,7 +50,7 @@ export function getMarketplaceReadiness() {
       solanaRpc: process.env.SOLANA_RPC_URL ? "configured" as const : "not-configured" as const,
       pumpFun: adapterReady ? "connected" as const : "not-implemented" as const,
       jupiterSwap: jupiterSwapReady ? "connected" as const : "not-configured" as const,
-      creatorFeeSharing: adapterReady ? "available" as const : "not-implemented" as const,
+      creatorFeeSharing: "limited" as const,
       aheVerification: "not-connected" as const,
     },
   };
