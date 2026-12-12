@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import { useAppKitAccount } from "@reown/appkit/react";
 import {
   BookOpen,
   Crown,
@@ -71,6 +72,7 @@ const RULES = [
 
 export function LaunchView() {
   const { toast } = useToast();
+  const { address: connectedWalletAddress } = useAppKitAccount({ namespace: "solana" });
   const navigate = useApp((s) => s.navigate);
 
   const [tab, setTab] = useState<Tab>("terminal");
@@ -260,7 +262,7 @@ export function LaunchView() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold">{launch.name} <span className="text-xs text-muted-foreground">${launch.symbol}</span></div>
                   <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{launch.description || "No description supplied."}</p>
-                  <CreatorFeeSharing mint={launch.mint} creatorWallet={launch.creatorWallet} />
+                  {connectedWalletAddress === launch.creatorWallet && <CreatorFeeSharing mint={launch.mint} creatorWallet={launch.creatorWallet} />}
                   <div className="mt-2 flex flex-wrap gap-3 text-[11px]">
                     <a className="text-violet-300 underline" href={"https://explorer.solana.com/address/" + launch.mint + (launch.cluster === "mainnet-beta" ? "" : "?cluster=" + launch.cluster)} target="_blank" rel="noreferrer">Mint</a>
                     <a className="text-violet-300 underline" href={"https://explorer.solana.com/tx/" + launch.txSignature + (launch.cluster === "mainnet-beta" ? "" : "?cluster=" + launch.cluster)} target="_blank" rel="noreferrer">Transaction</a>
