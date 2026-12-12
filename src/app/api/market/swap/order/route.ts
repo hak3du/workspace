@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Invalid input mint, output mint, or wallet address." }, { status: 400 });
   }
   const ownedWallet = await db.wallet.findFirst({
-    where: { address: taker, userId: session.user.id, verified: true, provider: { in: ["Phantom", "Solflare"] } },
+    where: { address: taker, userId: session.user.id, verified: true, provider: { in: ["Phantom", "Solflare", "Reown"] } },
     select: { id: true },
   }).catch(() => null);
   if (!ownedWallet) {
