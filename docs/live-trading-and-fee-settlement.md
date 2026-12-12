@@ -33,7 +33,7 @@ For a non-graduated, SOL-quoted Pump coin, the UI builds the Pump Fees `create_f
 
 Once configured, anyone may trigger `distribute_creator_fees_v2`; the app provides a creator-facing button that submits this permissionless distribution instruction using the current shareholder list decoded from chain state.
 
-**Current boundary:** the creator fee UI intentionally blocks graduated coins. Graduated coins require the Pump AMM fee-sweep workflow before distribution. The current pinned `@pump-fun/pump-sdk` dependency is 4.1.0; the newer online helper documented by the latest SDK to build a complete graduated sweep/distribution sequence is not assumed to exist in that pinned version. This is a deliberate fail-closed boundary, not an assertion that graduated payouts are complete.
+**Graduated-coin boundary:** the creator fee UI calls `OnlinePumpSdk.buildDistributeCreatorFeesInstructions` when that method is available at runtime; the helper can assemble curve/pool sweeps and the final distribution. If the installed SDK does not expose it, the UI blocks graduated payouts rather than attempting an incomplete transaction. The repository currently pins `@pump-fun/pump-sdk` 4.1.0, so graduated-flow support remains unverified until the installed package is checked and a live controlled test succeeds.
 
 ## Release gates and configuration
 
