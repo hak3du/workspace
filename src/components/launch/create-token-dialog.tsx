@@ -10,7 +10,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { TokenDTO } from "@/lib/types";
 
 type ReownSolanaProvider = {
   signTransaction(transaction: VersionedTransaction): Promise<VersionedTransaction>;
@@ -24,11 +23,9 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export function CreateTokenDialog({
   open,
   onOpenChange,
-  onCreated,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  onCreated: (t: TokenDTO) => void;
 }) {
   const { address, isConnected } = useAppKitAccount();
   const { walletProvider } = useAppKitProvider<ReownSolanaProvider>("solana");
