@@ -3,6 +3,8 @@ import { marketProxyRateLimit } from "@/lib/server/market-proxy-rate-limit";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
 import { isPumpFunAdapterReady } from "@/lib/marketplace/config";
+import { db } from "@/lib/db";
+import { VersionedTransaction } from "@solana/web3.js";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -40,6 +42,33 @@ export async function POST(request: NextRequest) {
   }
   if (typeof requestId !== "string" || requestId.length < 8 || requestId.length > 256 || !/^[\x20-\x7E]+$/.test(requestId)) {
     return NextResponse.json({ error: "A valid Jupiter request ID is required." }, { status: 400 });
+  }
+
+  // Bind execution to a wallet cryptographically verified for this account.
+  // Authentication alone must not turn this endpoint into a generic transaction relay.
+  let transaction: VersionedTransaction;
+  try {
+    const bytes = Buffer.from(signedTransaction, "base64");
+    if (bytes.toString("base64") !== signedTransaction) throw new Error("Invalid base64 encoding");
+    transaction = VersionedTransaction.deserialize(bytes);
+    const requiredSignatures = transaction.message.header.numRequiredSignatures;
+    if (requiredSignatures < 1 || transaction.signatures.length !== requiredSignatures ||
+        transaction.signatures.slice(0, requiredSignatures).some((signature) => signature.every((byte) => byte === 0))) {
+      throw new Error("Transaction is not fully signed");
+    }
+  } catch {
+    return NextResponse.json({ error: "The supplied transaction is malformed or not fully signed." }, { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
+
+  const signerAddresses = transaction.message.staticAccountKeys
+    .slice(0, transaction.message.header.numRequiredSignatures)
+    .map((key) => key.toBase58());
+  const ownedSigners = await db.wallet.findMany({
+    where: { userId: session.user.id, verified: true, address: { in: signerAddresses } },
+    select: { address: true },
+  }).catch(() => []);
+  if (ownedSigners.length === 0) {
+    return NextResponse.json({ error: "The signed transaction must include a signer wallet verified on your account." }, { status: 403, headers: { "Cache-Control": "no-store" } });
   }
 
   const apiKey = process.env.JUPITER_API_KEY;
