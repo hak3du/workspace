@@ -23,7 +23,7 @@ Jupiter's referral program is separate from Pump creator fees. It can be enabled
 
 Before enabling it, initialize a Jupiter referral token account for every fee mint that the app expects to collect. Jupiter may return a valid swap order without integrator fees when the referral token account for the selected fee mint is missing. The order route therefore rejects an order unless Jupiter reports the configured referral account and at least the configured fee rate. The UI discloses the configured referral rate and fee mint before the user signs.
 
-Jupiter retains 20% of the integrator referral fee. Jupiter retains 20% of the integrator fee; the configured rate is gross, not the net amount received by the project. The referral account and per-mint referral token accounts must be provisioned and controlled by the project operator. Never set the referral environment variables until setup is complete and the expected fee mint has been tested.
+Jupiter retains 20% of the integrator referral fee; the configured rate is gross, not the net amount received by the project. The referral account and per-mint referral token accounts must be provisioned and controlled by the project operator. Never set the referral environment variables until setup is complete and the expected fee mint has been tested.
 
 ## Pump.fun creator fee sharing
 
