@@ -17,10 +17,11 @@ export async function GET() {
   };
 
   try {
-    const [tokenCount, tradeCount, onchainLaunchCount] = await Promise.all([
+    const [tokenCount, tradeCount, onchainLaunchCount, jupiterSwapOrderCount] = await Promise.all([
       db.token.count(),
       db.trade.count(),
       db.onchainLaunch.count(),
+      db.jupiterSwapOrder.count(),
     ]);
 
     return NextResponse.json({
@@ -31,7 +32,7 @@ export async function GET() {
       launchesEnabled: readiness.launchesEnabled,
       realTransactionsEnabled: readiness.realTransactionsEnabled,
       productionReady: readiness.productionReady,
-      counts: { tokens: tokenCount, trades: tradeCount, verifiedOnchainLaunches: onchainLaunchCount },
+      counts: { tokens: tokenCount, trades: tradeCount, verifiedOnchainLaunches: onchainLaunchCount, jupiterSwapOrders: jupiterSwapOrderCount },
       integrations: {
         ...readiness.integrations,
         solana: readiness.integrations.solanaRpc,
