@@ -165,6 +165,7 @@ export async function POST(request: NextRequest) {
         error: message,
         source: "Jupiter",
         details: payload,
+        signature: submittedSignature,
         orderStatus,
         executionUnknown: outcomeUnknown,
       }, { status: upstream.status === 429 ? 429 : 502, headers: { "Cache-Control": "no-store" } });
@@ -198,6 +199,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       error: message,
       source: "Jupiter",
+      signature: submittedSignature,
       executionUnknown: true,
       orderStatus: "UNKNOWN",
     }, { status: 502, headers: { "Cache-Control": "no-store" } });
