@@ -37,7 +37,7 @@ type MarketplaceStatus = {
   launchesEnabled: boolean;
   realTransactionsEnabled: boolean;
   productionReady: boolean;
-  counts: { tokens: number; trades: number; verifiedOnchainLaunches?: number };
+  counts: { tokens: number; trades: number; verifiedOnchainLaunches?: number; jupiterSwapOrders?: number };
   integrations: {
     wallet: string;
     solana: string;
