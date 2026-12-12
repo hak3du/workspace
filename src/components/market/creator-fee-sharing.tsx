@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useConnection } from "@solana/wallet-adapter-react";
 import { useAppKitAccount, useAppKitProvider } from "@reown/appkit/react";
 import { OnlinePumpSdk, PUMP_SDK, feeSharingConfigPda } from "@pump-fun/pump-sdk";
-import { PublicKey, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
+import { PublicKey, TransactionMessage, VersionedTransaction, type TransactionInstruction } from "@solana/web3.js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { validateFeeShares } from "@/lib/marketplace/fee-sharing";
@@ -17,6 +17,9 @@ type ReownSolanaProvider = {
   signTransaction(transaction: VersionedTransaction): Promise<VersionedTransaction>;
 };
 type ShareRow = { address: string; shareBps: string };
+type PumpDistributionBuilder = {
+  buildDistributeCreatorFeesInstructions?: (mint: PublicKey, options: { payer: PublicKey }) => Promise<{ instructions: TransactionInstruction[]; isGraduated: boolean; sweepCount: number }>;
+};
 
 export function CreatorFeeSharing({ mint, creatorWallet }: { mint: string; creatorWallet: string }) {
   const { connection } = useConnection();
@@ -25,6 +28,7 @@ export function CreatorFeeSharing({ mint, creatorWallet }: { mint: string; creat
   const [rows, setRows] = useState<ShareRow[]>([{ address: creatorWallet, shareBps: "10000" }]);
   const [configured, setConfigured] = useState(false);
   const [graduated, setGraduated] = useState(false);
+  const [completeDistributionAvailable, setCompleteDistributionAvailable] = useState(false);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -44,13 +48,15 @@ export function CreatorFeeSharing({ mint, creatorWallet }: { mint: string; creat
     async function inspect() {
       if (!mintKey) return;
       try {
+        const sdk = new OnlinePumpSdk(connection);
         const [configInfo, curve] = await Promise.all([
           connection.getAccountInfo(feeSharingConfigPda(mintKey), "confirmed"),
-          new OnlinePumpSdk(connection).fetchBondingCurve(mintKey),
+          sdk.fetchBondingCurve(mintKey),
         ]);
         if (active) {
           setConfigured(Boolean(configInfo));
           setGraduated(Boolean(curve.complete));
+          setCompleteDistributionAvailable(typeof (sdk as OnlinePumpSdk & PumpDistributionBuilder).buildDistributeCreatorFeesInstructions === "function");
         }
       } catch {
         if (active) setConfigured(false);
@@ -73,11 +79,12 @@ export function CreatorFeeSharing({ mint, creatorWallet }: { mint: string; creat
     setMessage("");
     try {
       if (walletProvider.publicKey && !walletProvider.publicKey.equals(wallet)) throw new Error("The connected wallet provider does not match the active creator account.");
-      const latest = await new OnlinePumpSdk(connection).fetchBondingCurve(mintKey);
-      if (latest.complete) throw new Error("This coin has graduated. The AMM fee-sweep path must be used; this bonding-curve-only action is blocked.");
-
-      const instructions = [];
+      const onlineSdk = new OnlinePumpSdk(connection);
+      const sdkWithDistribution = onlineSdk as OnlinePumpSdk & PumpDistributionBuilder;
+      const latest = await onlineSdk.fetchBondingCurve(mintKey);
+      const instructions: TransactionInstruction[] = [];
       if (action === "configure") {
+        if (latest.complete) throw new Error("Fee-sharing configuration must be created before the coin graduates.");
         if (!latest.creator.equals(wallet)) throw new Error("Connected wallet is not the current Pump creator authority.");
         if (configured) throw new Error("A fee-sharing configuration already exists. Pump revokes the admin after the final share list is set; it cannot be edited again.");
         const parsed = rows.map((row) => ({ address: row.address.trim(), shareBps: Number(row.shareBps) }));
@@ -98,17 +105,24 @@ export function CreatorFeeSharing({ mint, creatorWallet }: { mint: string; creat
         const configAddress = feeSharingConfigPda(mintKey);
         const accountInfo = await connection.getAccountInfo(configAddress, "confirmed");
         if (!accountInfo) throw new Error("No Pump fee-sharing configuration exists for this mint.");
-        const sharingConfig = PUMP_SDK.decodeSharingConfig(accountInfo);
-        const distributeIx = await PUMP_SDK.distributeCreatorFeesV2({
-          mint: mintKey,
-          sharingConfig,
-          sharingConfigAddress: configAddress,
-          quoteMint: NATIVE_MINT,
-          payer: wallet,
-          shouldInitializeAta: true,
-          quoteTokenProgram: TOKEN_PROGRAM_ID,
-        });
-        instructions.push(distributeIx);
+        if (sdkWithDistribution.buildDistributeCreatorFeesInstructions) {
+          const distribution = await sdkWithDistribution.buildDistributeCreatorFeesInstructions(mintKey, { payer: wallet });
+          if (!distribution.instructions.length) throw new Error("Pump reports no fee distribution instructions for this coin.");
+          instructions.push(...distribution.instructions);
+        } else {
+          if (latest.complete) throw new Error("This coin has graduated and the installed Pump SDK does not expose the AMM sweep/distribution builder. Upgrade the Pump SDK before distributing these fees.");
+          const sharingConfig = PUMP_SDK.decodeSharingConfig(accountInfo);
+          const distributeIx = await PUMP_SDK.distributeCreatorFeesV2({
+            mint: mintKey,
+            sharingConfig,
+            sharingConfigAddress: configAddress,
+            quoteMint: NATIVE_MINT,
+            payer: wallet,
+            shouldInitializeAta: true,
+            quoteTokenProgram: TOKEN_PROGRAM_ID,
+          });
+          instructions.push(distributeIx);
+        }
       }
 
       const latestBlockhash = await connection.getLatestBlockhash("confirmed");
@@ -141,11 +155,11 @@ export function CreatorFeeSharing({ mint, creatorWallet }: { mint: string; creat
 
   return (
     <div className="mt-2 space-y-2">
-      {graduated ? (
-        <p className="text-[11px] text-amber-200">Graduated coin: creator-fee distribution requires the Pump AMM sweep path and is not enabled in this bonding-curve-only control.</p>
+      {graduated && !(configured && completeDistributionAvailable) ? (
+        <p className="text-[11px] text-amber-200">Graduated coin: the installed Pump SDK does not expose the complete AMM sweep/distribution builder, or this coin has no fee-sharing configuration yet.</p>
       ) : configured ? (
         <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void submit("distribute")}>
-          {busy ? "Submitting…" : "Distribute accrued creator fees"}
+          {busy ? "Submitting…" : graduated ? "Sweep & distribute creator fees" : "Distribute accrued creator fees"}
         </Button>
       ) : (
         <>
