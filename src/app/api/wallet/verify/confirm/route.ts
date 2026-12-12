@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
   const address = input.address;
   const nonce = input.nonce;
   const signatureBase64 = input.signature;
-  const provider = input.provider === "Solflare" ? "Solflare" : "Phantom";
+  const provider = input.provider === "Solflare" ? "Solflare" : input.provider === "Reown" ? "Reown" : "Phantom";
   if (typeof address !== "string" || typeof nonce !== "string" || nonce.length > 128 ||
       typeof signatureBase64 !== "string" || signatureBase64.length > 256) {
     return NextResponse.json({ verified: false, error: "Address, nonce, and base64 signature are required." }, { status: 400 });
