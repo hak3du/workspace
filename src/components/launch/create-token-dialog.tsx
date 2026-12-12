@@ -17,6 +17,7 @@ type ReownSolanaProvider = {
 };
 
 type LaunchReceipt = { mint: string; signature: string; cluster: Cluster; explorerUrl: string };
+type RegistrationPayload = { mint: string; signature: string; creatorWallet: string; metadataUri: string };
 
 const MAX_DESCRIPTION = 280;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -39,6 +40,7 @@ export function CreateTokenDialog({
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<LaunchReceipt | null>(null);
   const [registrationWarning, setRegistrationWarning] = useState<string | null>(null);
+  const [registrationPayload, setRegistrationPayload] = useState<RegistrationPayload | null>(null);
 
   const validName = name.trim().length >= 2 && name.trim().length <= 32;
   const validSymbol = /^[A-Z0-9]{2,10}$/.test(symbol);
@@ -139,21 +141,24 @@ export function CreateTokenDialog({
 
       // Register only after chain confirmation and local curve verification.
       // The API independently re-checks the Pump curve and pinned metadata.
+      const registrationPayload = {
+        mint: mint.publicKey.toBase58(),
+        signature,
+        creatorWallet: creator.toBase58(),
+        metadataUri: metadata.metadataUri,
+      };
+      setRegistrationPayload(registrationPayload);
       const registrationResponse = await fetch("/api/market/onchain-launches", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mint: mint.publicKey.toBase58(),
-          signature,
-          creatorWallet: creator.toBase58(),
-          metadataUri: metadata.metadataUri,
-        }),
+        body: JSON.stringify(registrationPayload),
         cache: "no-store",
       });
       const registration = await registrationResponse.json() as { error?: string };
       if (!registrationResponse.ok) {
-        setRegistrationWarning(registration.error || "The on-chain launch is confirmed, but registry sync failed. Retry registry sync later.");
+        setRegistrationWarning(registration.error || "The on-chain launch is confirmed, but registry sync failed. Retry below.");
       } else {
+        setRegistrationPayload(null);
         window.dispatchEvent(new Event("quantum:onchain-launch-registered"));
       }
 
@@ -166,6 +171,28 @@ export function CreateTokenDialog({
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Token launch failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function retryRegistration() {
+    if (!registrationPayload || busy) return;
+    setBusy(true);
+    setRegistrationWarning(null);
+    try {
+      const response = await fetch("/api/market/onchain-launches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(registrationPayload),
+        cache: "no-store",
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error || "Registry sync failed. Try again.");
+      setRegistrationPayload(null);
+      window.dispatchEvent(new Event("quantum:onchain-launch-registered"));
+    } catch (cause) {
+      setRegistrationWarning(cause instanceof Error ? cause.message : "Registry sync failed. Try again.");
     } finally {
       setBusy(false);
     }
@@ -208,7 +235,7 @@ export function CreateTokenDialog({
               View confirmed transaction <ExternalLink className="size-4" />
             </a>
             <p className="text-xs text-muted-foreground">{registrationWarning ? "The on-chain mint and Pump bonding curve were verified, but registry sync needs a retry." : "The on-chain mint and Pump bonding curve were verified and registered separately; simulated market metrics are not attached."}</p>
-            {registrationWarning && <p role="status" className="rounded-lg border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-100">{registrationWarning}</p>}
+            {registrationWarning && <div role="status" className="space-y-2 rounded-lg border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-100"><p>{registrationWarning}</p>{registrationPayload && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void retryRegistration()}>{busy ? "Retrying…" : "Retry registry sync"}</Button>}</div>}
             <DialogFooter>
               <Button className="h-11" onClick={() => close(false)}>Close</Button>
             </DialogFooter>
