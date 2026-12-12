@@ -9,6 +9,20 @@ import { VersionedTransaction } from "@solana/web3.js";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function encodeBase58(bytes: Uint8Array): string {
+  let value = 0n;
+  for (const byte of bytes) value = value * 256n + BigInt(byte);
+  let encoded = "";
+  while (value > 0n) {
+    const remainder = Number(value % 58n);
+    encoded = BASE58_ALPHABET[remainder] + encoded;
+    value /= 58n;
+  }
+  for (let index = 0; index < bytes.length && bytes[index] === 0; index++) encoded = "1" + encoded;
+  return encoded || "1";
+}
+
 async function updateOrderLifecycle(
   id: string,
   data: {
@@ -113,11 +127,12 @@ export async function POST(request: NextRequest) {
     await updateOrderLifecycle(order.id, { status: "EXPIRED", lastError: "Order expired before execution." });
     return NextResponse.json({ error: "This order expired before execution. Request a fresh quote." }, { status: 409, headers: { "Cache-Control": "no-store" } });
   }
+  const submittedSignature = encodeBase58(transaction.signatures[0]);
   let claimedCount = 0;
   try {
     const claimed = await db.jupiterSwapOrder.updateMany({
       where: { id: order.id, status: "ORDERED" },
-      data: { status: "SUBMITTING" },
+      data: { status: "SUBMITTING", txSignature: submittedSignature },
     });
     claimedCount = claimed.count;
   } catch {
@@ -148,15 +163,17 @@ export async function POST(request: NextRequest) {
     }
 
     const signature = typeof payload.signature === "string" ? payload.signature : null;
-    const resultStatus = payload.status === "Success" && signature
+    const signatureMatches = signature === submittedSignature;
+    const resultStatus = payload.status === "Success" && signatureMatches
       ? "CONFIRMED"
       : payload.status === "Failed" ? "FAILED" : "UNKNOWN";
     const persisted = await updateOrderLifecycle(order.id, {
       status: resultStatus,
-      txSignature: signature,
+      txSignature: submittedSignature,
       executedInputAmount: typeof payload.totalInputAmount === "string" ? payload.totalInputAmount : null,
       executedOutputAmount: typeof payload.totalOutputAmount === "string" ? payload.totalOutputAmount : null,
-      lastError: typeof payload.error === "string" ? payload.error.slice(0, 500) : null,
+      lastError: typeof payload.error === "string" ? payload.error.slice(0, 500) :
+        payload.status === "Success" && !signatureMatches ? "Jupiter returned a signature that does not match the wallet-signed transaction." : null,
     });
     return NextResponse.json({
       ...payload,
