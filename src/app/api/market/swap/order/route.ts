@@ -97,7 +97,7 @@ export async function GET(request: NextRequest) {
         typeof payload.inAmount !== "string" || typeof payload.outAmount !== "string") {
       return NextResponse.json({ error: "Jupiter returned an incomplete order. No transaction was created.", source: "Jupiter" }, { status: 502 });
     }
-    if (referralAccount && payload.referralAccount !== referralAccount) {
+    if (referralAccount && (payload.referralAccount !== referralAccount || Number(payload.feeBps) < referralFee)) {
       return NextResponse.json({ error: "Jupiter did not confirm the configured referral account for this order. No transaction was returned for signing.", source: "Jupiter" }, { status: 502, headers: { "Cache-Control": "no-store" } });
     }
     return NextResponse.json({
