@@ -22,6 +22,7 @@ model User {
   createdAt    DateTime @default(now())
   posts        Post[]
   tokens       Token[]
+  onchainLaunches OnchainLaunch[]
   spacesOwned  Space[]
   memberships  SpaceMembership[]
   trades       Trade[]
@@ -346,4 +347,25 @@ model CreatorFeeSettlement {
   observedAt        DateTime @default(now())
   confirmedAt       DateTime?
   reconciledAt      DateTime?
+}
+
+
+// Verified Pump.fun create_v2 launches. Kept separate from simulated Token data.
+model OnchainLaunch {
+  id            String   @id @default(cuid())
+  mint          String   @unique
+  txSignature   String   @unique
+  creatorWallet String
+  userId        String
+  cluster       String
+  name          String
+  symbol        String
+  description   String   @default("")
+  imageUrl      String?
+  metadataUri   String
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([creatorWallet])
 }
