@@ -72,6 +72,8 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
   const [lastSignature, setLastSignature] = useState("");
   const [walletVerified, setWalletVerified] = useState(false);
   const [walletVerifyBusy, setWalletVerifyBusy] = useState(false);
+  const [executionUnknown, setExecutionUnknown] = useState(false);
+  const [statusChecking, setStatusChecking] = useState(false);
 
   useEffect(() => { setWalletVerified(false); }, [address]);
 
@@ -222,6 +224,7 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
     setError("");
     setNotice("Preparing wallet transaction…");
     setLastSignature("");
+    setExecutionUnknown(false);
     try {
       const transaction = VersionedTransaction.deserialize(base64ToBytes(order.transaction));
       const simulation = await connection.simulateTransaction(transaction, { sigVerify: false, commitment: "confirmed" });
@@ -247,6 +250,7 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
       if (!response.ok) {
         if (result.signature) setLastSignature(result.signature);
         if (result.executionUnknown) {
+          setExecutionUnknown(true);
           throw new Error("Jupiter execution timed out and the outcome is unknown. Check your wallet activity and transaction history before attempting another swap.");
         }
         throw new Error(result.error || "Swap execution failed. Check the signature before retrying.");
@@ -255,6 +259,7 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
       if (result.status !== "Success" || !result.signature) {
         throw new Error(result.error || "Jupiter did not report a confirmed successful swap. Check transaction status before retrying.");
       }
+      setExecutionUnknown(false);
       setNotice("Swap confirmed. Signature: " + result.signature);
       setOrder(null);
       setAmount("0.05");
@@ -271,6 +276,36 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
       setNotice("");
     } finally {
       setPending(false);
+    }
+  }
+
+  async function checkExecutionStatus() {
+    if (!order?.requestId || statusChecking) return;
+    setStatusChecking(true);
+    try {
+      const response = await fetch("/api/market/swap/status?requestId=" + encodeURIComponent(order.requestId), { cache: "no-store" });
+      const result = await response.json() as { status?: string; txSignature?: string | null; lastError?: string | null; error?: string };
+      if (!response.ok) throw new Error(result.error || "Could not retrieve swap status.");
+      if (result.status === "CONFIRMED" && result.txSignature) {
+        setLastSignature(result.txSignature);
+        setNotice("Swap confirmed. Signature: " + result.txSignature);
+        setError("");
+        setExecutionUnknown(false);
+        setOrder(null);
+        setQuoteRefreshNonce((value) => value + 1);
+      } else if (result.status === "FAILED" || result.status === "EXPIRED") {
+        setError(result.lastError || "The previous swap did not complete. Request a fresh order.");
+        setNotice("");
+        setExecutionUnknown(false);
+        setOrder(null);
+        setQuoteRefreshNonce((value) => value + 1);
+      } else {
+        setNotice("Execution is still " + (result.status || "unknown") + ". Do not submit another transaction yet; check again shortly.");
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not retrieve swap status.");
+    } finally {
+      setStatusChecking(false);
     }
   }
 
@@ -333,6 +368,7 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
       </div>
       {quoteLoading && <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Refreshing live order…</p>}
       {error && <p role="alert" className="mt-3 break-words text-sm text-red-300">{error}</p>}
+      {executionUnknown && order?.requestId && <Button type="button" size="sm" variant="outline" className="mt-2 w-full" onClick={() => void checkExecutionStatus()} disabled={statusChecking}>{statusChecking ? "Checking status…" : "Check previous swap status"}</Button>}
       {notice && <p role="status" className="mt-3 break-words text-sm text-emerald-200">{notice}</p>}
       {lastSignature && <a className="mt-2 inline-block break-all text-xs text-violet-300 underline" href={"https://solscan.io/tx/" + encodeURIComponent(lastSignature)} target="_blank" rel="noreferrer">Inspect transaction on Solscan</a>}
       <Button className="mt-4 w-full" onClick={() => void execute().catch(e => setError(e instanceof Error ? e.message : "Swap failed."))} disabled={pending || quoteLoading || !order || !rawAmount || rawAmount === "0" || (side === "SELL" && sellRaw === "0")}>
