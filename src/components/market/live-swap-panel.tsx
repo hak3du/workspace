@@ -246,7 +246,7 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ signedTransaction, requestId: order.requestId }),
       });
-      const result = await response.json() as { status?: string; orderStatus?: string; signature?: string; error?: string; errorCode?: string; executionUnknown?: boolean };
+      const result = await response.json() as { status?: string; orderStatus?: string; orderLedgerPersisted?: boolean; signature?: string; error?: string; errorCode?: string; executionUnknown?: boolean };
       if (!response.ok) {
         if (result.signature) setLastSignature(result.signature);
         if (result.executionUnknown || result.orderStatus === "UNKNOWN") {
@@ -264,10 +264,16 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
         }
         throw new Error(result.error || "Jupiter did not report a confirmed successful swap. Check transaction status before retrying.");
       }
-      setExecutionUnknown(false);
-      setNotice("Swap confirmed. Signature: " + result.signature);
-      setOrder(null);
-      setAmount("0.05");
+      if (result.orderLedgerPersisted === false) {
+        setExecutionUnknown(true);
+        setNotice("Jupiter confirmed the swap, but the local order ledger is still syncing. Check status before starting another swap. Signature: " + result.signature);
+        setError("");
+      } else {
+        setExecutionUnknown(false);
+        setNotice("Swap confirmed. Signature: " + result.signature);
+        setOrder(null);
+        setAmount("0.05");
+      }
       const [tokenAccounts, lamports] = await Promise.all([
         connection.getParsedTokenAccountsByOwner(publicKey, { mint: parsedMint }, "confirmed"),
         connection.getBalance(publicKey, "confirmed"),
