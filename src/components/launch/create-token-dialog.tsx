@@ -68,6 +68,7 @@ export function CreateTokenDialog({
     setError(null);
     setReceipt(null);
     setRegistrationWarning(null);
+    setRegistrationPayload(null);
     try {
       // Pin image + metadata before requesting a wallet signature. The server
       // keeps the Pinata credential; only public IPFS URIs return to the client.
@@ -201,7 +202,7 @@ export function CreateTokenDialog({
   function close(next: boolean) {
     if (!busy) {
       onOpenChange(next);
-      if (!next) {
+      if (!next && !registrationPayload) {
         setReceipt(null);
         setError(null);
         setRegistrationWarning(null);
