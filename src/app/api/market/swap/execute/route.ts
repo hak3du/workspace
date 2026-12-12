@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth-options";
 import { isJupiterSwapReady } from "@/lib/marketplace/config";
 import { db } from "@/lib/db";
 import { VersionedTransaction } from "@solana/web3.js";
+import { createHash } from "node:crypto";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -119,6 +120,10 @@ export async function POST(request: NextRequest) {
   }
   if (order.userId !== session.user.id || order.walletAddress !== signedUserAddress) {
     return NextResponse.json({ error: "This Jupiter order belongs to a different account or wallet." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
+  const signedMessageHash = createHash("sha256").update(transaction.message.serialize()).digest("hex");
+  if (signedMessageHash !== order.messageHash) {
+    return NextResponse.json({ error: "The signed transaction does not match the exact Jupiter order issued to this wallet. No execution was submitted." }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
   if (order.status !== "ORDERED") {
     return NextResponse.json({ error: "This order has already been submitted, failed, expired, or has an unknown outcome. Do not replay it; request a fresh order after checking wallet activity.", orderStatus: order.status, signature: order.txSignature }, { status: 409, headers: { "Cache-Control": "no-store" } });
