@@ -132,11 +132,6 @@ export function LaunchView() {
     [tokens]
   );
 
-  const handleCreated = (t: TokenDTO) => {
-    void fetchTokens();
-    navigate({ name: "token", id: t.id });
-  };
-
   const scrollToRules = () => {
     document.getElementById("launch-rules")?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
@@ -166,7 +161,7 @@ export function LaunchView() {
             Discover Tokens. Verify Provenance. <span className="text-gradient">Build with AHE.</span>
           </h1>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Explore database-backed token listings and marketplace activity. Wallet, Pump.fun launches, and AHE attestations are not connected yet; launch and trade figures remain simulation-only.
+            Explore token listings and marketplace activity. Pump.fun token creation now submits a wallet-approved on-chain transaction; the legacy token feed, trading figures and AHE attestations remain separate and are not presented as live chain data.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Button
@@ -329,7 +324,7 @@ export function LaunchView() {
         </p>
       </section>
 
-      <CreateTokenDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={handleCreated} />
+      <CreateTokenDialog open={createOpen} onOpenChange={setCreateOpen} />
     </div>
   );
 }
