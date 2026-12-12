@@ -70,11 +70,19 @@ export async function POST(request: NextRequest) {
     if (!tx || tx.meta?.err || !tx.transaction.signatures.includes(signature)) {
       return error("Transaction is not confirmed successfully on the configured Solana cluster.", 422);
     }
-    const creatorSignedTransaction = tx.transaction.message.accountKeys.some(
+    const accountKeys = tx.transaction.message.accountKeys;
+    const creatorSignedTransaction = accountKeys.some(
       (account) => account.pubkey.equals(creator) && account.signer,
     );
-    if (!creatorSignedTransaction) {
-      return error("The supplied creator wallet did not sign this confirmed transaction.", 422);
+    const mintSignedTransaction = accountKeys.some(
+      (account) => account.pubkey.equals(mint) && account.signer,
+    );
+    const invokesPumpProgram = tx.transaction.message.instructions.some(
+      (instruction) => instruction.programId.equals(PUMP_PROGRAM_ID),
+    );
+    if (!creatorSignedTransaction || !mintSignedTransaction || !invokesPumpProgram ||
+      !accountKeys.some((account) => account.pubkey.equals(mint))) {
+      return error("The confirmed transaction does not contain the expected creator-signed Pump mint creation.", 422);
     }
 
     // Curve existence and creator ownership are authoritative Pump state checks.
