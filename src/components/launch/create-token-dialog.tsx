@@ -153,6 +153,8 @@ export function CreateTokenDialog({
       const registration = await registrationResponse.json() as { error?: string };
       if (!registrationResponse.ok) {
         setRegistrationWarning(registration.error || "The on-chain launch is confirmed, but registry sync failed. Retry registry sync later.");
+      } else {
+        window.dispatchEvent(new Event("quantum:onchain-launch-registered"));
       }
 
       const explorerCluster = cluster === "mainnet-beta" ? "" : `?cluster=${cluster}`;
@@ -205,7 +207,7 @@ export function CreateTokenDialog({
             <a href={receipt.explorerUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm text-violet-300 underline">
               View confirmed transaction <ExternalLink className="size-4" />
             </a>
-            <p className="text-xs text-muted-foreground">The on-chain mint and Pump bonding curve were verified. This launch is stored in the separate on-chain registry; simulated market metrics are not attached.</p>
+            <p className="text-xs text-muted-foreground">{registrationWarning ? "The on-chain mint and Pump bonding curve were verified, but registry sync needs a retry." : "The on-chain mint and Pump bonding curve were verified and registered separately; simulated market metrics are not attached."}</p>
             {registrationWarning && <p role="status" className="rounded-lg border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-100">{registrationWarning}</p>}
             <DialogFooter>
               <Button className="h-11" onClick={() => close(false)}>Close</Button>
