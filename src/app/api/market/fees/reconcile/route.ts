@@ -4,6 +4,7 @@ import { Connection, PublicKey } from "@solana/web3.js";
 import { authOptions } from "@/lib/auth-options";
 import { db } from "@/lib/db";
 import { extractPumpFeeTransfers } from "@/lib/marketplace/pump-fee-evidence";
+import { marketProxyRateLimit } from "@/lib/server/market-proxy-rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,13 @@ export async function POST(request: NextRequest) {
   const operator = await db.user.findUnique({ where: { id: session.user.id }, select: { role: true } });
   if (operator?.role !== "ADMIN") {
     return NextResponse.json({ error: "Only an authorized marketplace operator may reconcile fee evidence." }, { status: 403 });
+  }
+  const rate = marketProxyRateLimit(request, "fee-reconcile", 5);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: "Fee evidence reconciliation is temporarily rate limited." }, {
+      status: 429,
+      headers: { "Retry-After": String(rate.retryAfterSeconds), "Cache-Control": "no-store" },
+    });
   }
   if (!process.env.SOLANA_RPC_URL || !process.env.AHE_PLATFORM_FEE_WALLET || !process.env.AHE_SUPPORTED_FEE_PROGRAM_IDS) {
     return NextResponse.json({
@@ -129,7 +137,20 @@ export async function POST(request: NextRequest) {
       settlement,
       note: "Amounts are explicit parsed System Program transfers nested under configured Pump instructions in a finalized transaction. This records evidence only; it does not initiate settlement or prove the program configuration is economically correct.",
     }, { status: 201, headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (error) {
+    // Concurrent retries can pass the initial lookup together; the unique
+    // transaction-signature constraint remains the final idempotency guard.
+    if (isRecord(error) && error.code === "P2002") {
+      const existing = await db.creatorFeeSettlement.findUnique({
+        where: { txSignature: body.transactionSignature },
+      }).catch(() => null);
+      if (existing?.tokenMint === body.mint) {
+        return NextResponse.json({ observed: true, idempotent: true, settlement: existing });
+      }
+      if (existing) {
+        return NextResponse.json({ error: "This transaction signature is already recorded against a different mint." }, { status: 409 });
+      }
+    }
     return NextResponse.json({ error: "Could not reconcile payout evidence. Check database migration, RPC response, and operator configuration." }, { status: 503 });
   }
 }
