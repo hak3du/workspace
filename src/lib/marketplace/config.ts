@@ -66,5 +66,6 @@ export function isJupiterSwapReady(): boolean {
     process.env.NEXT_PUBLIC_SOLANA_CLUSTER === "mainnet-beta" &&
     process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING === "true" &&
     process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED === "true" &&
-    Boolean(process.env.SOLANA_RPC_URL);
+    Boolean(process.env.SOLANA_RPC_URL) &&
+    Boolean(process.env.NEXT_PUBLIC_SOLANA_RPC_URL);
 }
