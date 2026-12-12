@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { marketProxyRateLimit } from "@/lib/server/market-proxy-rate-limit";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
-import { isPumpFunAdapterReady } from "@/lib/marketplace/config";
+import { isJupiterSwapReady } from "@/lib/marketplace/config";
 import { db } from "@/lib/db";
 import { VersionedTransaction } from "@solana/web3.js";
 
@@ -10,10 +10,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export async function POST(request: NextRequest) {
-  if (!isPumpFunAdapterReady() ||
-      process.env.NEXT_PUBLIC_SOLANA_CLUSTER !== "mainnet-beta" ||
-      process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING !== "true" ||
-      process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED !== "true") {
+  if (!isJupiterSwapReady()) {
     return NextResponse.json({ error: "Live trading is disabled for this deployment." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
   const session = await getServerSession(authOptions);
@@ -53,8 +50,8 @@ export async function POST(request: NextRequest) {
     transaction = VersionedTransaction.deserialize(bytes);
     const requiredSignatures = transaction.message.header.numRequiredSignatures;
     if (requiredSignatures < 1 || transaction.signatures.length !== requiredSignatures ||
-        transaction.signatures.slice(0, requiredSignatures).some((signature) => signature.every((byte) => byte === 0))) {
-      throw new Error("Transaction is not fully signed");
+        transaction.signatures.every((signature) => signature.every((byte) => byte === 0))) {
+      throw new Error("Transaction has no valid wallet signature");
     }
   } catch {
     return NextResponse.json({ error: "The supplied transaction is malformed or not fully signed." }, { status: 400, headers: { "Cache-Control": "no-store" } });
@@ -65,17 +62,16 @@ export async function POST(request: NextRequest) {
   const signerAddresses = accountKeys
     .slice(0, message.header.numRequiredSignatures)
     .map((key) => key.toBase58());
-  // Jupiter swap orders have one taker signer. Requiring that exact signer
-  // prevents a verified wallet being included as a secondary signer on an
-  // otherwise unrelated transaction.
-  if (signerAddresses.length !== 1) {
-    return NextResponse.json({ error: "The swap transaction must have exactly one wallet signer." }, { status: 400, headers: { "Cache-Control": "no-store" } });
-  }
-  const ownedSigner = await db.wallet.findFirst({
-    where: { userId: session.user.id, verified: true, address: signerAddresses[0], provider: { in: ["Phantom", "Solflare"] } },
+  // JupiterZ/RFQ transactions may include a market-maker signature that is
+  // added during /execute. Require the verified user wallet itself to have
+  // signed, while allowing other protocol-managed signer slots to remain zero.
+  const userSignerIndex = signerAddresses.findIndex((address) => transaction.signatures[signerAddresses.indexOf(address)]?.some((byte) => byte !== 0));
+  const signedUserAddress = userSignerIndex >= 0 ? signerAddresses[userSignerIndex] : "";
+  const ownedSigner = signedUserAddress ? await db.wallet.findFirst({
+    where: { userId: session.user.id, verified: true, address: signedUserAddress, provider: { in: ["Phantom", "Solflare", "Reown"] } },
     select: { address: true },
-  }).catch(() => null);
-  if (!ownedSigner || ownedSigner.address !== signerAddresses[0]) {
+  }).catch(() => null) : null;
+  if (!ownedSigner || ownedSigner.address !== signedUserAddress) {
     return NextResponse.json({ error: "The transaction's taker signer must be verified on your account." }, { status: 403, headers: { "Cache-Control": "no-store" } });
   }
 
