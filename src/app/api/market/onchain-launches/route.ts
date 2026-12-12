@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { marketProxyRateLimit } from "@/lib/server/market-proxy-rate-limit";
 
+const PUMP_PROGRAM_ID = new PublicKey("6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P");
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
