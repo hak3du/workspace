@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
     const input = body as { address?: unknown; provider?: unknown };
     const address = typeof input.address === "string" ? input.address : "";
     const requestedProvider = typeof input.provider === "string" ? input.provider : "";
-    const provider = ["Phantom", "Solflare"].includes(requestedProvider)
+    const provider = ["Phantom", "Solflare", "Reown"].includes(requestedProvider)
       ? requestedProvider
       : "Unverified";
 

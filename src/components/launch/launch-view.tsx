@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import { useAppKitAccount } from "@reown/appkit/react";
 import {
   BookOpen,
   Crown,
@@ -24,17 +25,19 @@ import { usd, compact } from "@/lib/format";
 import { useApp } from "@/store/app-store";
 import type { TokenDTO } from "@/lib/types";
 import { CreateTokenDialog } from "@/components/launch/create-token-dialog";
+import { CreatorFeeSharing } from "@/components/market/creator-fee-sharing";
 import { TokenCard } from "@/components/launch/token-card";
 
 type Tab = "terminal" | "following" | "created";
 type Sort = "new" | "progress" | "mcap" | "trades";
+type OnchainLaunch = { id: string; mint: string; txSignature: string; creatorWallet: string; cluster: string; name: string; symbol: string; description: string; imageUrl: string | null; metadataUri: string; createdAt: string };
 type MarketplaceStatus = {
   dataSource: "database";
   environment: "simulation" | "devnet" | "mainnet" | "invalid";
   launchesEnabled: boolean;
   realTransactionsEnabled: boolean;
   productionReady: boolean;
-  counts: { tokens: number; trades: number };
+  counts: { tokens: number; trades: number; verifiedOnchainLaunches?: number; jupiterSwapOrders?: number };
   integrations: {
     wallet: string;
     solana: string;
@@ -69,6 +72,7 @@ const RULES = [
 
 export function LaunchView() {
   const { toast } = useToast();
+  const { address: connectedWalletAddress } = useAppKitAccount({ namespace: "solana" });
   const navigate = useApp((s) => s.navigate);
 
   const [tab, setTab] = useState<Tab>("terminal");
@@ -76,10 +80,28 @@ export function LaunchView() {
   const [debounced, setDebounced] = useState("");
   const [sort, setSort] = useState<Sort>("new");
   const [tokens, setTokens] = useState<TokenDTO[]>([]);
+  const [onchainLaunches, setOnchainLaunches] = useState<OnchainLaunch[]>([]);
   const [marketplaceStatus, setMarketplaceStatus] = useState<MarketplaceStatus | null>(null);
   const [statusUnavailable, setStatusUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
+
+  // Real Pump launches use their own verified registry and are never mixed
+  // with legacy simulated token cards or simulated market-cap calculations.
+  useEffect(() => {
+    let cancelled = false;
+    const loadOnchainLaunches = () => {
+      api<{ launches: OnchainLaunch[] }>("/api/market/onchain-launches?limit=24")
+        .then((data) => { if (!cancelled) setOnchainLaunches(data.launches); })
+        .catch(() => { if (!cancelled) setOnchainLaunches([]); });
+    };
+    loadOnchainLaunches();
+    window.addEventListener("quantum:onchain-launch-registered", loadOnchainLaunches);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("quantum:onchain-launch-registered", loadOnchainLaunches);
+    };
+  }, []);
 
   // Load the marketplace capability contract separately from token listings.
   // The UI must never infer that wallet/chain/launch integrations are live.
@@ -132,11 +154,6 @@ export function LaunchView() {
     [tokens]
   );
 
-  const handleCreated = (t: TokenDTO) => {
-    void fetchTokens();
-    navigate({ name: "token", id: t.id });
-  };
-
   const scrollToRules = () => {
     document.getElementById("launch-rules")?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
@@ -158,7 +175,9 @@ export function LaunchView() {
                     ? "Simulation Â· database-backed"
                     : marketplaceStatus.environment === "invalid"
                       ? "Invalid environment Â· launches locked"
-                      : `${marketplaceStatus.environment} Â· real transactions disabled`
+                      : marketplaceStatus.realTransactionsEnabled
+                        ? `${marketplaceStatus.environment} · Jupiter swaps enabled`
+                        : `${marketplaceStatus.environment} · live trading disabled`
                   : "Checking environmentâ€¦"}
             </Badge>
           </div>
@@ -166,7 +185,7 @@ export function LaunchView() {
             Discover Tokens. Verify Provenance. <span className="text-gradient">Build with AHE.</span>
           </h1>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Explore database-backed token listings and marketplace activity. Wallet, Pump.fun launches, and AHE attestations are not connected yet; launch and trade figures remain simulation-only.
+            Explore token listings and marketplace activity. Pump.fun token creation now submits a wallet-approved on-chain transaction; the legacy token feed, trading figures and AHE attestations remain separate and are not presented as live chain data.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Button
@@ -224,6 +243,39 @@ export function LaunchView() {
         </section>
       )}
 
+      {/* ---------- verified on-chain launches ---------- */}
+      <section className="space-y-3" aria-labelledby="verified-launches-heading">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 id="verified-launches-heading" className="text-lg font-bold">Verified Pump.fun launches</h2>
+            <p className="text-xs text-muted-foreground">Mint and Pump bonding curve verified against RPC at registration. No synthetic prices, volume or holder counts.</p>
+          </div>
+          <Badge variant="outline" className="border-emerald-400/30 text-emerald-300">On-chain registry</Badge>
+        </div>
+        {onchainLaunches.length === 0 ? (
+          <div className="glass rounded-xl px-4 py-5 text-sm text-muted-foreground">No verified launches are registered on the selected cluster yet. A successful wallet-approved launch will appear here.</div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {onchainLaunches.map((launch) => (
+              <article key={launch.id} className="glass flex min-w-0 gap-3 rounded-xl p-3">
+                <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-white/5">
+                  {launch.imageUrl ? <Image src={launch.imageUrl} alt="" width={56} height={56} className="h-full w-full object-cover" unoptimized /> : <div className="flex h-full items-center justify-center text-sm font-black text-violet-300">{launch.symbol.slice(0, 3)}</div>}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold">{launch.name} <span className="text-xs text-muted-foreground">${launch.symbol}</span></div>
+                  <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{launch.description || "No description supplied."}</p>
+                  {connectedWalletAddress === launch.creatorWallet && <CreatorFeeSharing mint={launch.mint} creatorWallet={launch.creatorWallet} />}
+                  <div className="mt-2 flex flex-wrap gap-3 text-[11px]">
+                    <a className="text-violet-300 underline" href={"https://explorer.solana.com/address/" + launch.mint + (launch.cluster === "mainnet-beta" ? "" : "?cluster=" + launch.cluster)} target="_blank" rel="noreferrer">Mint</a>
+                    <a className="text-violet-300 underline" href={"https://explorer.solana.com/tx/" + launch.txSignature + (launch.cluster === "mainnet-beta" ? "" : "?cluster=" + launch.cluster)} target="_blank" rel="noreferrer">Transaction</a>
+                    <span className="text-muted-foreground">{new Date(launch.createdAt).toLocaleDateString()}</span>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
       {/* ---------- toolbar ---------- */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <Tabs value={tab} onValueChange={(v) => setTab(v === "following" ? "following" : v === "created" ? "created" : "terminal")}>
@@ -329,7 +381,7 @@ export function LaunchView() {
         </p>
       </section>
 
-      <CreateTokenDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={handleCreated} />
+      <CreateTokenDialog open={createOpen} onOpenChange={setCreateOpen} />
     </div>
   );
 }

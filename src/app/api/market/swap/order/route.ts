@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PublicKey } from "@solana/web3.js";
+import { PublicKey, VersionedTransaction } from "@solana/web3.js";
+import { createHash } from "node:crypto";
 import { marketProxyRateLimit } from "@/lib/server/market-proxy-rate-limit";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
 import { db } from "@/lib/db";
-import { isPumpFunAdapterReady } from "@/lib/marketplace/config";
+import { isJupiterSwapReady } from "@/lib/marketplace/config";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -12,10 +13,7 @@ export const revalidate = 0;
 const VALID_AMOUNT = /^[1-9][0-9]{0,39}$/;
 
 export async function GET(request: NextRequest) {
-  if (!isPumpFunAdapterReady() ||
-      process.env.NEXT_PUBLIC_SOLANA_CLUSTER !== "mainnet-beta" ||
-      process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING !== "true" ||
-      process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED !== "true") {
+  if (!isJupiterSwapReady()) {
     return NextResponse.json({ error: "Live trading is disabled for this deployment." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
   const session = await getServerSession(authOptions);
@@ -36,14 +34,14 @@ export async function GET(request: NextRequest) {
   const slippageBps = Number(request.nextUrl.searchParams.get("slippageBps") || "100");
 
   try {
-    new PublicKey(inputMint);
-    new PublicKey(outputMint);
-    new PublicKey(taker);
+    if (new PublicKey(inputMint).toBase58() !== inputMint ||
+        new PublicKey(outputMint).toBase58() !== outputMint ||
+        new PublicKey(taker).toBase58() !== taker) throw new Error("Non-canonical public key");
   } catch {
     return NextResponse.json({ error: "Invalid input mint, output mint, or wallet address." }, { status: 400 });
   }
   const ownedWallet = await db.wallet.findFirst({
-    where: { address: taker, userId: session.user.id, verified: true, provider: { in: ["Phantom", "Solflare"] } },
+    where: { address: taker, userId: session.user.id, verified: true, provider: { in: ["Phantom", "Solflare", "Reown"] } },
     select: { id: true },
   }).catch(() => null);
   if (!ownedWallet) {
@@ -70,6 +68,20 @@ export async function GET(request: NextRequest) {
   url.searchParams.set("taker", taker);
   url.searchParams.set("slippageBps", String(slippageBps));
 
+  // Optional Jupiter referral monetization. The account and fee-token ATAs must
+  // be initialized through Jupiter before enabling these environment values.
+  const referralAccount = process.env.JUPITER_REFERRAL_ACCOUNT;
+  const referralFee = Number(process.env.JUPITER_REFERRAL_FEE_BPS || "0");
+  if (referralAccount || referralFee) {
+    try { new PublicKey(referralAccount || ""); }
+    catch { return NextResponse.json({ error: "Jupiter referral account configuration is invalid." }, { status: 503 }); }
+    if (!Number.isInteger(referralFee) || referralFee < 50 || referralFee > 255) {
+      return NextResponse.json({ error: "JUPITER_REFERRAL_FEE_BPS must be an integer from 50 to 255." }, { status: 503 });
+    }
+    url.searchParams.set("referralAccount", referralAccount!);
+    url.searchParams.set("referralFee", String(referralFee));
+  }
+
   try {
     const upstream = await fetch(url.toString(), {
       headers,
@@ -82,11 +94,71 @@ export async function GET(request: NextRequest) {
         typeof payload.message === "string" ? payload.message : "Jupiter could not find a viable swap route.";
       return NextResponse.json({ error: message, source: "Jupiter" }, { status: upstream.status === 429 ? 429 : 502, headers: { "Cache-Control": "no-store" } });
     }
-    if (typeof payload.transaction !== "string" || typeof payload.requestId !== "string" ||
-        typeof payload.inAmount !== "string" || typeof payload.outAmount !== "string") {
-      return NextResponse.json({ error: "Jupiter returned an incomplete order. No transaction was created.", source: "Jupiter" }, { status: 502 });
+    if (typeof payload.transaction !== "string" || payload.transaction.length < 80 || payload.transaction.length > 200_000 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(payload.transaction) ||
+        typeof payload.requestId !== "string" || payload.requestId.length < 8 || payload.requestId.length > 256 ||
+        !/^[\x20-\x7E]+$/.test(payload.requestId) ||
+        typeof payload.inAmount !== "string" || !/^[1-9][0-9]{0,39}$/.test(payload.inAmount) ||
+        typeof payload.outAmount !== "string" || !/^[1-9][0-9]{0,39}$/.test(payload.outAmount)) {
+      return NextResponse.json({ error: "Jupiter returned an incomplete or invalid order. No transaction was created.", source: "Jupiter" }, { status: 502 });
     }
-    return NextResponse.json({ ...payload, source: "Jupiter", createdAt: new Date().toISOString() }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+    let messageHash: string;
+    try {
+      const transactionBytes = Buffer.from(payload.transaction, "base64");
+      if (transactionBytes.toString("base64") !== payload.transaction) throw new Error("Non-canonical base64");
+      const orderTransaction = VersionedTransaction.deserialize(transactionBytes);
+      const orderMessage = orderTransaction.message;
+      const orderKeys = "staticAccountKeys" in orderMessage ? orderMessage.staticAccountKeys : orderMessage.accountKeys;
+      if (orderMessage.header.numRequiredSignatures < 1 || !orderKeys[0]?.equals(new PublicKey(taker))) {
+        throw new Error("Order taker is not the transaction fee payer");
+      }
+      messageHash = createHash("sha256").update(orderMessage.serialize()).digest("hex");
+    } catch {
+      return NextResponse.json({ error: "Jupiter returned a malformed transaction or an order for a different taker. Nothing was returned for signing.", source: "Jupiter" }, { status: 502, headers: { "Cache-Control": "no-store" } });
+    }
+
+    const reportedFeeBps = Number(payload.feeBps);
+    let validFeeMint = false;
+    if (typeof payload.feeMint === "string") {
+      try { validFeeMint = new PublicKey(payload.feeMint).toBase58() === payload.feeMint; } catch { validFeeMint = false; }
+    }
+    if (referralAccount && (
+      payload.referralAccount !== referralAccount ||
+      !Number.isInteger(reportedFeeBps) ||
+      reportedFeeBps < referralFee ||
+      !validFeeMint
+    )) {
+      return NextResponse.json({ error: "Jupiter did not confirm the configured referral account, fee rate and fee mint for this order. No transaction was returned for signing.", source: "Jupiter" }, { status: 502, headers: { "Cache-Control": "no-store" } });
+    }
+    try {
+      await db.jupiterSwapOrder.create({
+        data: {
+          requestId: payload.requestId,
+          messageHash,
+          userId: session.user.id,
+          walletAddress: taker,
+          inputMint,
+          outputMint,
+          inputAmount: amount,
+          quotedOutputAmount: payload.outAmount,
+          feeMint: typeof payload.feeMint === "string" ? payload.feeMint : null,
+          feeBps: Number.isInteger(Number(payload.feeBps)) ? Number(payload.feeBps) : null,
+          referralAccount: referralAccount || null,
+          referralFeeBps: referralAccount ? referralFee : null,
+          status: "ORDERED",
+        },
+      });
+    } catch (cause) {
+      console.error("Could not persist Jupiter order before signing", cause);
+      return NextResponse.json({ error: "The order could not be safely registered to this account. No transaction was returned for signing.", source: "Jupiter" }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
+
+    return NextResponse.json({
+      ...payload,
+      source: "Jupiter",
+      feeDisclosure: referralAccount ? { kind: "integrator-referral", referralFeeBps: referralFee, referralAccount, feeMint: payload.feeMint ?? null, feeBps: payload.feeBps ?? null } : null,
+      createdAt: new Date().toISOString(),
+    }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (error) {
     const message = error instanceof Error && error.name === "TimeoutError"
       ? "Jupiter order request timed out. Retry before signing."

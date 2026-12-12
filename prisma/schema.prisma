@@ -22,6 +22,8 @@ model User {
   createdAt    DateTime @default(now())
   posts        Post[]
   tokens       Token[]
+  onchainLaunches OnchainLaunch[]
+  jupiterSwapOrders JupiterSwapOrder[]
   spacesOwned  Space[]
   memberships  SpaceMembership[]
   trades       Trade[]
@@ -346,4 +348,55 @@ model CreatorFeeSettlement {
   observedAt        DateTime @default(now())
   confirmedAt       DateTime?
   reconciledAt      DateTime?
+}
+
+
+// Verified Pump.fun create_v2 launches. Kept separate from simulated Token data.
+model OnchainLaunch {
+  id            String   @id @default(cuid())
+  mint          String   @unique
+  txSignature   String   @unique
+  creatorWallet String
+  userId        String
+  cluster       String
+  name          String
+  symbol        String
+  description   String   @default("")
+  imageUrl      String?
+  metadataUri   String
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([creatorWallet])
+}
+
+
+// Server-owned lifecycle record binding a Jupiter request ID to one user and wallet.
+model JupiterSwapOrder {
+  id                   String   @id @default(cuid())
+  requestId            String   @unique
+  messageHash           String
+  userId               String
+  walletAddress        String
+  inputMint            String
+  outputMint           String
+  inputAmount          String
+  quotedOutputAmount   String
+  feeMint              String?
+  feeBps               Int?
+  referralAccount      String?
+  referralFeeBps       Int?
+  status               String   @default("ORDERED") // ORDERED | SUBMITTING | CONFIRMED | FAILED | UNKNOWN | EXPIRED
+  txSignature          String?  @unique
+  executedInputAmount  String?
+  executedOutputAmount String?
+  lastError            String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([walletAddress, createdAt])
+  @@index([status, createdAt])
 }

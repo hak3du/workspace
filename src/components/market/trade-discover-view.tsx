@@ -6,11 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { LiveSwapPanel } from "@/components/market/live-swap-panel";
-import { TradePanel } from "@/components/launch/trade-panel";
 import type { TokenDTO } from "@/lib/types";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-
-const LIVE_TRADING_ENABLED = process.env.NEXT_PUBLIC_SOLANA_CLUSTER === "mainnet-beta" && process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING === "true";
 
 
 type DiscoverableCoin = {
@@ -528,18 +525,9 @@ export function TradeDiscoverView() {
               </section>
             )}
           </div>
-          {marketToken && token && (
+          {marketToken && (
             <div className="border-t border-white/10 p-3 sm:p-5">
-              {!LIVE_TRADING_ENABLED ? (
-                <LiveSwapPanel mint={marketToken.mint} symbol={marketToken.symbol || "TOKEN"} network={marketToken.network} />
-              ) : marketToken.pumpCurveAvailable && marketToken.pumpCurveComplete === false && marketToken.pumpSolQuoted ? (
-                <div className="space-y-2">
-                  <p className="text-xs text-muted-foreground">Active Pump bonding curve · direct Pump SDK route</p>
-                  <TradePanel token={token} myHolding={null} onTraded={() => { void openMint(selectedMint); }} />
-                </div>
-              ) : (
-                <LiveSwapPanel mint={marketToken.mint} symbol={marketToken.symbol || "TOKEN"} network={marketToken.network} />
-              )}
+              <LiveSwapPanel mint={marketToken.mint} symbol={marketToken.symbol || "TOKEN"} network={marketToken.network} />
             </div>
           )}
         </DialogContent>

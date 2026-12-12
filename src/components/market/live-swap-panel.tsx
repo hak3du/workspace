@@ -1,19 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { useConnection } from "@solana/wallet-adapter-react";
+import { useAppKit, useAppKitAccount, useAppKitProvider } from "@reown/appkit/react";
 import { PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { ArrowDownUp, Loader2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
+
 
 const WSOL_MINT = "So11111111111111111111111111111111111111112";
-const ENABLED = process.env.NEXT_PUBLIC_SOLANA_CLUSTER === "mainnet-beta" && process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING === "true";
+const ENABLED = process.env.NEXT_PUBLIC_AHE_MARKET_MODE === "mainnet" && process.env.NEXT_PUBLIC_SOLANA_CLUSTER === "mainnet-beta" && process.env.NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING === "true" && process.env.NEXT_PUBLIC_PUMP_TRADING_VERIFIED === "true" && Boolean(process.env.NEXT_PUBLIC_SOLANA_RPC_URL);
+type ReownSolanaProvider = { publicKey?: PublicKey; signTransaction(transaction: VersionedTransaction): Promise<VersionedTransaction>; signMessage(message: Uint8Array): Promise<Uint8Array | { signature: Uint8Array }> };
 const SLIPPAGE_BPS = 100;
 
 type Order = {
   transaction: string;
+  feeDisclosure?: { kind: string; referralFeeBps: number; referralAccount: string; feeMint: string | null; feeBps: number | null } | null;
   requestId: string;
   inAmount: string;
   outAmount: string;
@@ -48,7 +51,12 @@ function base64ToBytes(value: string) {
 
 export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol: string; network: string }) {
   const { connection } = useConnection();
-  const { connected, publicKey, signTransaction } = useWallet();
+  const { open: openWalletModal } = useAppKit();
+  const { address, isConnected } = useAppKitAccount({ namespace: "solana" });
+  const { walletProvider } = useAppKitProvider<ReownSolanaProvider>("solana");
+  const connected = Boolean(isConnected && address && walletProvider);
+  const publicKey = useMemo(() => { try { return address ? new PublicKey(address) : null; } catch { return null; } }, [address]);
+  const signTransaction = walletProvider?.signTransaction.bind(walletProvider);
   const [side, setSide] = useState<"BUY" | "SELL">("BUY");
   const [amount, setAmount] = useState("0.05");
   const [percent, setPercent] = useState(100);
@@ -62,6 +70,12 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [lastSignature, setLastSignature] = useState("");
+  const [walletVerified, setWalletVerified] = useState(false);
+  const [walletVerifyBusy, setWalletVerifyBusy] = useState(false);
+  const [executionUnknown, setExecutionUnknown] = useState(false);
+  const [statusChecking, setStatusChecking] = useState(false);
+
+  useEffect(() => { setWalletVerified(false); }, [address]);
 
   const parsedMint = useMemo(() => {
     try { return new PublicKey(mint); } catch { return null; }
@@ -127,7 +141,7 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
       setOrder(null);
       setError("");
       setQuoteLoading(false);
-      if (!ENABLED || !connected || !publicKey || !parsedMint || decimals === null || !rawAmount || rawAmount === "0") return;
+      if (!ENABLED || !connected || !walletVerified || !publicKey || !parsedMint || decimals === null || !rawAmount || rawAmount === "0") return;
       if (network !== "mainnet-beta") {
         setError("Real swaps require NEXT_PUBLIC_SOLANA_CLUSTER=mainnet-beta in this deployment.");
         return;
@@ -160,17 +174,43 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [amount, connected, decimals, mint, network, parsedMint, publicKey, rawAmount, side, quoteRefreshNonce]);
+  }, [amount, connected, walletVerified, decimals, mint, network, parsedMint, publicKey, rawAmount, side, quoteRefreshNonce]);
 
   useEffect(() => {
-    if (!order || !connected || pending) return;
+    if (!order || !connected || !walletVerified || pending || executionUnknown) return;
     const timer = setTimeout(() => setQuoteRefreshNonce((value) => value + 1), 12_000);
     return () => clearTimeout(timer);
-  }, [order, connected, pending]);
+  }, [order, connected, walletVerified, pending, executionUnknown]);
+
+  async function verifyWallet() {
+    if (!publicKey || !walletProvider || walletVerifyBusy) return;
+    if (walletProvider.publicKey && !walletProvider.publicKey.equals(publicKey)) { setError("The connected wallet provider address does not match the active Reown account."); return; }
+    setWalletVerifyBusy(true);
+    setError("");
+    try {
+      const addressText = publicKey.toBase58();
+      const challengeResponse = await fetch("/api/wallet/verify/challenge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address: addressText }), cache: "no-store" });
+      const challenge = await challengeResponse.json() as { message?: string; nonce?: string; error?: string };
+      if (!challengeResponse.ok || !challenge.message || !challenge.nonce) throw new Error(challenge.error || "Could not create wallet verification challenge. Sign in first.");
+      const signed = await walletProvider.signMessage(new TextEncoder().encode(challenge.message));
+      const signatureBytes = signed instanceof Uint8Array ? signed : signed.signature;
+      let binary = ""; for (const byte of signatureBytes) binary += String.fromCharCode(byte);
+      const confirmResponse = await fetch("/api/wallet/verify/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address: addressText, nonce: challenge.nonce, signature: btoa(binary), provider: "Reown" }), cache: "no-store" });
+      const confirmed = await confirmResponse.json() as { verified?: boolean; error?: string };
+      if (!confirmResponse.ok || !confirmed.verified) throw new Error(confirmed.error || "Wallet verification failed.");
+      setWalletVerified(true);
+      setNotice("Wallet ownership verified. You can now request a live swap order.");
+      setQuoteRefreshNonce((value) => value + 1);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Wallet verification failed.");
+    } finally { setWalletVerifyBusy(false); }
+  }
 
   async function execute() {
     if (!ENABLED) throw new Error("Real swaps are disabled. Enable NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING in the Production environment.");
     if (!connected || !publicKey || !signTransaction) throw new Error("Connect a wallet that supports transaction signing.");
+    if (walletProvider?.publicKey && !walletProvider.publicKey.equals(publicKey)) throw new Error("The wallet provider account changed. Reconnect and verify the active wallet.");
+    if (!walletVerified) throw new Error("Verify wallet ownership with a free signed message before trading.");
     if (!parsedMint || !order?.transaction || !order.requestId) throw new Error("No valid live order is available. Wait for a fresh quote.");
     if (network !== "mainnet-beta") throw new Error("Real swaps are blocked unless the app is configured for mainnet-beta.");
     if (order.createdAt && Date.now() - new Date(order.createdAt).getTime() > 20_000) {
@@ -184,6 +224,7 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
     setError("");
     setNotice("Preparing wallet transaction…");
     setLastSignature("");
+    setExecutionUnknown(false);
     try {
       const transaction = VersionedTransaction.deserialize(base64ToBytes(order.transaction));
       const simulation = await connection.simulateTransaction(transaction, { sigVerify: false, commitment: "confirmed" });
@@ -205,21 +246,34 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ signedTransaction, requestId: order.requestId }),
       });
-      const result = await response.json() as { status?: string; signature?: string; error?: string; errorCode?: string; executionUnknown?: boolean };
+      const result = await response.json() as { status?: string; orderStatus?: string; orderLedgerPersisted?: boolean; signature?: string; error?: string; errorCode?: string; executionUnknown?: boolean };
       if (!response.ok) {
         if (result.signature) setLastSignature(result.signature);
-        if (result.executionUnknown) {
+        if (result.executionUnknown || result.orderStatus === "UNKNOWN") {
+          setExecutionUnknown(true);
           throw new Error("Jupiter execution timed out and the outcome is unknown. Check your wallet activity and transaction history before attempting another swap.");
         }
         throw new Error(result.error || "Swap execution failed. Check the signature before retrying.");
       }
       if (result.signature) setLastSignature(result.signature);
-      if (result.status !== "Success" || !result.signature) {
+      if (result.status !== "Success" || !result.signature || result.orderStatus !== "CONFIRMED") {
+        if (result.orderStatus === "UNKNOWN") setExecutionUnknown(true);
+        if (result.orderStatus === "FAILED") {
+          setOrder(null);
+          setQuoteRefreshNonce((value) => value + 1);
+        }
         throw new Error(result.error || "Jupiter did not report a confirmed successful swap. Check transaction status before retrying.");
       }
-      setNotice("Swap confirmed. Signature: " + result.signature);
-      setOrder(null);
-      setAmount("0.05");
+      if (result.orderLedgerPersisted === false) {
+        setExecutionUnknown(true);
+        setNotice("Jupiter confirmed the swap, but the local order ledger is still syncing. Check status before starting another swap. Signature: " + result.signature);
+        setError("");
+      } else {
+        setExecutionUnknown(false);
+        setNotice("Swap confirmed. Signature: " + result.signature);
+        setOrder(null);
+        setAmount("0.05");
+      }
       const [tokenAccounts, lamports] = await Promise.all([
         connection.getParsedTokenAccountsByOwner(publicKey, { mint: parsedMint }, "confirmed"),
         connection.getBalance(publicKey, "confirmed"),
@@ -236,16 +290,53 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
     }
   }
 
+  async function checkExecutionStatus() {
+    if (!order?.requestId || statusChecking) return;
+    setStatusChecking(true);
+    try {
+      const response = await fetch("/api/market/swap/status?requestId=" + encodeURIComponent(order.requestId), { cache: "no-store" });
+      const result = await response.json() as { status?: string; txSignature?: string | null; lastError?: string | null; error?: string };
+      if (!response.ok) throw new Error(result.error || "Could not retrieve swap status.");
+      if (result.status === "CONFIRMED" && result.txSignature) {
+        setLastSignature(result.txSignature);
+        setNotice("Swap confirmed. Signature: " + result.txSignature);
+        setError("");
+        setExecutionUnknown(false);
+        setOrder(null);
+        setQuoteRefreshNonce((value) => value + 1);
+      } else if (result.status === "FAILED" || result.status === "EXPIRED") {
+        setError(result.lastError || "The previous swap did not complete. Request a fresh order.");
+        setNotice("");
+        setExecutionUnknown(false);
+        setOrder(null);
+        setQuoteRefreshNonce((value) => value + 1);
+      } else {
+        setNotice("Execution is still " + (result.status || "unknown") + ". Do not submit another transaction yet; check again shortly.");
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not retrieve swap status.");
+    } finally {
+      setStatusChecking(false);
+    }
+  }
+
   if (!ENABLED) {
     return <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 text-sm text-amber-100">
-      Real swaps are disabled for this deployment. Configure <code>NEXT_PUBLIC_SOLANA_CLUSTER=mainnet-beta</code> and ensure <code>NEXT_PUBLIC_ENABLE_REAL_PUMP_TRADING</code> is not set to <code>false</code>.
+      Real swaps are disabled. The operator must explicitly enable mainnet mode, configure a mainnet RPC, and complete the trading verification gates.
     </div>;
   }
   if (!connected) {
     return <div className="rounded-xl border border-white/10 bg-white/[0.02] p-5 text-center">
       <Wallet className="mx-auto mb-3 size-6 text-violet-300" />
       <p className="mb-3 text-sm text-muted-foreground">Connect your Solana wallet to request a live swap quote.</p>
-      <WalletMultiButton className="!h-11 !w-full !justify-center !rounded-lg" />
+      <Button className="w-full" onClick={() => void openWalletModal()}>Connect wallet</Button>
+    </div>;
+  }
+  if (!walletVerified) {
+    return <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-5 text-center">
+      <Wallet className="mx-auto mb-3 size-6 text-violet-300" />
+      <p className="mb-3 text-sm text-muted-foreground">Verify ownership of {publicKey?.toBase58().slice(0, 6)}…{publicKey?.toBase58().slice(-5)} with a free signed message. No transaction or SOL fee is involved.</p>
+      <Button className="w-full" onClick={() => void verifyWallet()} disabled={walletVerifyBusy}>{walletVerifyBusy ? "Verifying wallet…" : "Verify wallet ownership"}</Button>
     </div>;
   }
 
@@ -283,10 +374,12 @@ export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol:
         <div className="flex items-center justify-between gap-3 text-sm"><span className="text-muted-foreground">Estimated receive</span><span className="font-semibold tabular-nums">{outputEstimate} {side === "BUY" ? symbol : "SOL"}</span></div>
         <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground"><span>Minimum receive</span><span className="font-medium">{order ? formatRaw(order.otherAmountThreshold, outputDecimals, outputDecimals > 6 ? 9 : 6) + " " + (side === "BUY" ? symbol : "SOL") : "—"}</span></div>
         <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground"><span>Price impact</span><span>{impactText}</span></div>
+        {order?.feeDisclosure && <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground"><span>Integrator referral fee (gross; Jupiter retains 20%)</span><span>{(order.feeDisclosure.referralFeeBps / 100).toFixed(2)}% · {order.feeDisclosure.feeMint || "fee mint pending"}</span></div>}
         <div className="mt-2 flex items-center gap-1 text-[11px] text-muted-foreground"><ArrowDownUp className="size-3" /> Route and final minimum output are set by the live quote.</div>
       </div>
       {quoteLoading && <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Refreshing live order…</p>}
       {error && <p role="alert" className="mt-3 break-words text-sm text-red-300">{error}</p>}
+      {executionUnknown && order?.requestId && <Button type="button" size="sm" variant="outline" className="mt-2 w-full" onClick={() => void checkExecutionStatus()} disabled={statusChecking}>{statusChecking ? "Checking status…" : "Check previous swap status"}</Button>}
       {notice && <p role="status" className="mt-3 break-words text-sm text-emerald-200">{notice}</p>}
       {lastSignature && <a className="mt-2 inline-block break-all text-xs text-violet-300 underline" href={"https://solscan.io/tx/" + encodeURIComponent(lastSignature)} target="_blank" rel="noreferrer">Inspect transaction on Solscan</a>}
       <Button className="mt-4 w-full" onClick={() => void execute().catch(e => setError(e instanceof Error ? e.message : "Swap failed."))} disabled={pending || quoteLoading || !order || !rawAmount || rawAmount === "0" || (side === "SELL" && sellRaw === "0")}>
