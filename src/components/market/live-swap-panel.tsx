@@ -52,7 +52,7 @@ function base64ToBytes(value: string) {
 export function LiveSwapPanel({ mint, symbol, network }: { mint: string; symbol: string; network: string }) {
   const { connection } = useConnection();
   const { open: openWalletModal } = useAppKit();
-  const { address, isConnected } = useAppKitAccount();
+  const { address, isConnected } = useAppKitAccount({ namespace: "solana" });
   const { walletProvider } = useAppKitProvider<ReownSolanaProvider>("solana");
   const connected = Boolean(isConnected && address && walletProvider);
   const publicKey = useMemo(() => { try { return address ? new PublicKey(address) : null; } catch { return null; } }, [address]);
